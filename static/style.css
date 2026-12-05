@@ -383,127 +383,300 @@ ol.timeline .who { font-weight: 600; }
 .flash-error, .flash-danger { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
 .flash-info, .flash-warning { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
 
-/* --- Split-Screen Clinical Login Page --- */
-.auth-body { margin: 0; min-height: 100vh; background: #ffffff; }
-.auth-container { width: 100%; min-height: 100vh; }
+/* --- DentalSmile Refined Split-Screen Login Page --- */
+body.auth-body {
+  margin: 0;
+  min-height: 100vh;
+  background: #f8fafc;
+  color: #0f293a;
+}
+
+.auth-container {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  padding: 0;
+  margin: 0;
+}
 
 .login-split {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-columns: 1.15fr 1fr;
   min-height: 100vh;
 }
 
 .login-hero {
   position: relative;
-  background: linear-gradient(145deg, #042f2e 0%, #0f172a 55%, #115e59 100%);
-  color: #f8fafc;
-  padding: 56px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3.5rem;
+  background: linear-gradient(145deg, #f0fdfa 0%, #ccfbf1 48%, #e0f2fe 100%);
+  border-right: 1px solid rgba(13, 148, 136, 0.14);
 }
 
-.hero-grid-bg {
+.hero-waves {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(94, 234, 212, 0.16) 1px, transparent 1px);
-  background-size: 26px 26px;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
-.hero-content { position: relative; z-index: 2; max-width: 520px; }
+.hero-orb {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(60px);
+  pointer-events: none;
+  opacity: 0.55;
+}
 
-.hero-badge {
+.hero-orb-1 {
+  width: 340px;
+  height: 340px;
+  background: #5eead4;
+  top: -80px;
+  left: -80px;
+}
+
+.hero-orb-2 {
+  width: 300px;
+  height: 300px;
+  background: #7dd3fc;
+  bottom: -90px;
+  right: -60px;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 480px;
+}
+
+.hero-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
+  gap: 0.5rem;
+  padding: 0.4rem 0.9rem;
   border-radius: 999px;
-  background: rgba(20, 184, 166, 0.16);
-  border: 1px solid rgba(94, 234, 212, 0.3);
-  color: #5eead4;
-  font-size: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(13, 148, 136, 0.22);
+  color: #0f766e;
+  font-size: 0.8rem;
   font-weight: 600;
-  margin-bottom: 24px;
+  letter-spacing: 0.01em;
+  margin-bottom: 1.75rem;
 }
 
 .pulse-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #2dd4bf;
-  box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.25);
+  background: #0d9488;
+  box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.2);
 }
 
-.login-hero h2 {
-  font-size: 32px;
+.hero-emblem {
+  margin-bottom: 1.1rem;
+  filter: drop-shadow(0 10px 20px rgba(15, 41, 58, 0.1));
+}
+
+.hero-brand-title {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 3rem;
   font-weight: 700;
-  line-height: 1.2;
   letter-spacing: -0.02em;
-  color: #ffffff;
-  margin: 0 0 16px;
+  color: #0f293a;
+  margin: 0 0 0.25rem 0;
+  line-height: 1.1;
 }
 
-.login-hero p {
-  font-size: 15px;
-  color: #cbd5e1;
-  line-height: 1.6;
-  margin: 0 0 32px;
+.hero-tagline {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #115e59;
+  margin: 0 0 0.85rem 0;
+}
+
+.hero-desc {
+  font-size: 0.96rem;
+  line-height: 1.65;
+  color: #334155;
+  margin: 0 0 2rem 0;
 }
 
 .hero-stats {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: 0.9rem;
 }
 
 .hero-stat-card {
-  background: rgba(15, 23, 42, 0.55);
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: var(--radius-md);
-  padding: 16px;
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 24px rgba(15, 41, 58, 0.06);
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
 }
 
-.hero-stat-card strong { display: block; color: #5eead4; font-size: 14px; margin-bottom: 4px; }
-.hero-stat-card span { font-size: 12.5px; color: #cbd5e1; }
+.hero-stat-card strong {
+  display: block;
+  font-size: 0.88rem;
+  color: #0f293a;
+  margin-bottom: 0.2rem;
+}
+
+.hero-stat-card span {
+  font-size: 0.78rem;
+  color: #475569;
+}
 
 .login-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px 28px;
+  padding: 2.5rem;
   background: #ffffff;
 }
 
-.login-box { width: 100%; max-width: 390px; }
-.login-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; margin-bottom: 28px; }
-.login-box h1 { font-size: 26px; margin-bottom: 6px; }
-.login-box > p.muted { margin-bottom: 24px; }
+.login-box {
+  width: 100%;
+  max-width: 400px;
+}
 
-.demo-switcher {
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
+.login-eyebrow {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #0d9488;
+  margin-bottom: 0.5rem;
 }
-.demo-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 10px; }
-.demo-pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.demo-pill {
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-  border: 1px solid var(--border-strong);
-  padding: 6px 11px;
-  font-size: 12px;
-  font-weight: 500;
-  border-radius: 999px;
+
+.login-header h2 {
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: #0f293a;
+  margin: 0 0 0.4rem 0;
+  letter-spacing: -0.02em;
 }
-.demo-pill:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-hover); }
+
+.login-header .muted {
+  font-size: 0.92rem;
+  color: #64748b;
+  margin: 0 0 2rem 0;
+  line-height: 1.5;
+}
+
+.login-box .field {
+  margin-bottom: 1.25rem;
+}
+
+.login-box label {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 0.45rem;
+}
+
+.input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-icon {
+  position: absolute;
+  left: 14px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.input-wrap input {
+  width: 100%;
+  padding: 0.78rem 3.5rem 0.78rem 2.65rem;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 11px;
+  font-size: 0.95rem;
+  color: #0f172a;
+  background: #f8fafc;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.input-wrap input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #0d9488;
+  box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.14);
+}
+
+.toggle-pass {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.25rem 0.4rem;
+  border-radius: 6px;
+}
+
+.toggle-pass:hover {
+  color: #0f293a;
+  background: #f1f5f9;
+}
+
+.btn-login {
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.85rem 1.25rem;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  color: #ffffff;
+  font-size: 0.96rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  box-shadow: 0 8px 20px rgba(13, 148, 136, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.btn-login:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(13, 148, 136, 0.32);
+  filter: brightness(1.03);
+}
+
+.btn-login:active {
+  transform: translateY(0);
+}
+
+.login-footer-note {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #f1f5f9;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
 
 /* --- Responsive --- */
 @media (max-width: 960px) {
   .login-split { grid-template-columns: 1fr; }
-  .login-hero { display: none; }
+  .login-hero { padding: 2.25rem 1.5rem; }
+  .hero-brand-title { font-size: 2.25rem; }
+  .hero-stats { grid-template-columns: 1fr; }
   .mail-layout { grid-template-columns: 1fr; }
 }
 

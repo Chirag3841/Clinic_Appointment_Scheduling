@@ -33,17 +33,30 @@ def _get_pool():
 
 
 def _connect():
-    conn = _get_pool().getconn()
+    """Check a connection out of the pool and point it at the right schema.
+
+    The first statement doubles as a health check: pooled connections can be silently dropped by the
+    database / pooler / idle timeouts. A dead one is discarded (freeing its pool slot) and we retry once
+    with a fresh connection, so a stale connection never surfaces as an error page."""
     schema = os.getenv("DB_SCHEMA")
-    with conn.cursor() as cur:
-        if schema:
-            if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
-                raise RuntimeError("DB_SCHEMA must be a simple lowercase identifier.")
-            cur.execute(pgsql.SQL("SET search_path TO {}, public, extensions").format(pgsql.Identifier(schema)))
-        else:
-            cur.execute("SET search_path TO public, extensions")
-    conn.commit()
-    return conn
+    if schema and not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
+        raise RuntimeError("DB_SCHEMA must be a simple lowercase identifier.")
+    pool_ = _get_pool()
+    last_error = None
+    for _ in range(2):
+        conn = pool_.getconn()
+        try:
+            with conn.cursor() as cur:
+                if schema:
+                    cur.execute(pgsql.SQL("SET search_path TO {}, public, extensions").format(pgsql.Identifier(schema)))
+                else:
+                    cur.execute("SET search_path TO public, extensions")
+            conn.commit()
+            return conn
+        except psycopg2.Error as err:
+            pool_.putconn(conn, close=True)  # discard the broken connection and free its slot
+            last_error = err
+    raise last_error
 
 
 @contextmanager
@@ -55,7 +68,10 @@ def transaction():
             yield cur
         conn.commit()
     except Exception:
-        conn.rollback()
+        try:
+            conn.rollback()
+        except psycopg2.Error:
+            pass  # connection already dead; putconn() below discards it. Keep the ORIGINAL error.
         raise
     finally:
         _get_pool().putconn(conn)

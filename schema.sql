@@ -2,18 +2,7 @@
 -- Needs PostgreSQL 11+. btree_gist lets the overlap constraint mix "=" on provider_id with "&&" on time ranges.
 -- If this errors on Supabase: Dashboard -> Database -> Extensions -> enable btree_gist.
 
-CREATE TABLE IF NOT EXISTS staff_messages (
-    id             SERIAL PRIMARY KEY,
-    sender_id      INTEGER NOT NULL REFERENCES users(id),
-    recipient_id   INTEGER NOT NULL REFERENCES users(id),
-    appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
-    subject        TEXT NOT NULL CHECK (length(btrim(subject)) > 0),
-    body           TEXT NOT NULL CHECK (length(btrim(body)) > 0),
-    read_at        TIMESTAMPTZ,
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS staff_messages_recipient_idx ON staff_messages (recipient_id, read_at, created_at DESC);
-CREATE INDEX IF NOT EXISTS staff_messages_sender_idx    ON staff_messages (sender_id, created_at DESC);
+CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 -- ---------------------------------------------------------------- users
 CREATE TABLE IF NOT EXISTS users (
@@ -60,6 +49,20 @@ CREATE INDEX IF NOT EXISTS appointments_status_idx         ON appointments (stat
 -- Keeps the unconfirmed-alert query cheap.
 CREATE INDEX IF NOT EXISTS appointments_requested_idx      ON appointments (start_time)
     WHERE status = 'requested' AND archived_at IS NULL;
+
+-- ------------------------------------------------------- staff_messages
+CREATE TABLE IF NOT EXISTS staff_messages (
+    id             SERIAL PRIMARY KEY,
+    sender_id      INTEGER NOT NULL REFERENCES users(id),
+    recipient_id   INTEGER NOT NULL REFERENCES users(id),
+    appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
+    subject        TEXT NOT NULL CHECK (length(btrim(subject)) > 0),
+    body           TEXT NOT NULL CHECK (length(btrim(body)) > 0),
+    read_at        TIMESTAMPTZ,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS staff_messages_recipient_idx ON staff_messages (recipient_id, read_at, created_at DESC);
+CREATE INDEX IF NOT EXISTS staff_messages_sender_idx    ON staff_messages (sender_id, created_at DESC);
 
 -- ------------------------------------------------ appointment_care_team
 -- Supporting providers (many-to-many). The owning provider stays in appointments.provider_id.

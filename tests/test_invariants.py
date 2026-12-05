@@ -17,7 +17,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key")
 import psycopg2  # noqa: E402
 
 import db  # noqa: E402
-from services import alerts, appointments as appts, bulk  # noqa: E402
+from services import alerts, appointments as appts, bulk, messages  # noqa: E402
 from services.auth import hash_password  # noqa: E402
 from werkzeug.exceptions import BadRequest, Forbidden  # noqa: E402
 
@@ -460,6 +460,67 @@ class SearchAndCsvTests(BaseCase):
         self.assertEqual(self.client_as("fd@t.test").get("/appointments/export?date=nonsense").status_code, 400)
 
 
+# ----------------------------------------------------------------- messages
+class MessageTests(BaseCase):
+    def test_provider_cannot_link_or_see_an_appointment_they_cannot_access(self):
+        secret = self.make_appt(self.b_id, self.t0, status="confirmed", patient="Secret Patient")
+        a = self.client_as("a@t.test")
+        # the compose picker never offers it ...
+        self.assertNotIn(b"Secret Patient", a.get("/messages").data)
+        self.assertEqual([r["id"] for r in messages.list_recent_appointments(self.pa)], [])
+        # ... and a crafted request that links it anyway is refused
+        r = a.post("/messages/send", data={"recipient_id": self.fd_id, "subject": "hi", "body": "x",
+                                           "appointment_id": secret})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(db.fetch_one("SELECT COUNT(*) AS n FROM staff_messages")["n"], 0)
+        # a non-existent id gets the SAME answer, so ids cannot be probed
+        r = a.post("/messages/send", data={"recipient_id": self.fd_id, "subject": "hi", "body": "x",
+                                           "appointment_id": 99999})
+        self.assertEqual(r.status_code, 403)
+
+    def test_recipient_without_access_never_sees_patient_name(self):
+        shared = self.make_appt(self.a_id, self.t0, status="confirmed", patient="Shared Patient")
+        # Dr A may link their own appointment, and tell Dr B about it
+        self.assertEqual(self.client_as("a@t.test").post("/messages/send", data={
+            "recipient_id": self.b_id, "subject": "handoff", "body": "please look", "appointment_id": shared}).status_code, 302)
+        inbox = self.client_as("b@t.test").get("/messages").data
+        self.assertIn(b"handoff", inbox)                 # the message itself arrives
+        self.assertNotIn(b"Shared Patient", inbox)       # but B has no access to the patient
+        self.assertNotIn(f"/appointments/{shared}".encode(), inbox)
+        # once B is on the care team, the link and the name appear
+        appts.add_care_team_member(self.fd, shared, self.b_id)
+        inbox = self.client_as("b@t.test").get("/messages").data
+        self.assertIn(b"Shared Patient", inbox)
+        self.assertIn(f"/appointments/{shared}".encode(), inbox)
+
+    def test_front_desk_can_link_any_appointment(self):
+        appt = self.make_appt(self.b_id, self.t0, status="confirmed", patient="Any Patient")
+        r = self.client_as("fd@t.test").post("/messages/send", data={
+            "recipient_id": self.a_id, "subject": "s", "body": "b", "appointment_id": appt})
+        self.assertEqual(r.status_code, 302)
+
+    def test_validation_and_read_receipts(self):
+        a = self.client_as("a@t.test")
+        base = {"recipient_id": self.fd_id, "subject": "s", "body": "b"}
+        self.assertEqual(a.post("/messages/send", data={**base, "recipient_id": self.a_id}).status_code, 400)  # self
+        self.assertEqual(a.post("/messages/send", data={**base, "subject": "  "}).status_code, 400)
+        self.assertEqual(a.post("/messages/send", data={**base, "body": ""}).status_code, 400)
+        self.assertEqual(a.post("/messages/send", data={**base, "recipient_id": 99999}).status_code, 404)
+        self.assertEqual(a.post("/messages/send", data=base).status_code, 302)
+        msg_id = db.fetch_one("SELECT id FROM staff_messages")["id"]
+        self.assertEqual(messages.count_unread(self.fd_id), 1)
+        # only the recipient may mark it read
+        self.assertEqual(a.post(f"/messages/{msg_id}/read").status_code, 403)
+        self.assertEqual(self.client_as("b@t.test").post(f"/messages/{msg_id}/read").status_code, 403)
+        self.assertEqual(self.client_as("fd@t.test").post(f"/messages/{msg_id}/read").status_code, 302)
+        self.assertEqual(messages.count_unread(self.fd_id), 0)
+
+    def test_messages_require_login(self):
+        c = self.app.test_client()
+        self.assertEqual(c.get("/messages").status_code, 302)
+        self.assertEqual(c.post("/messages/send", data={}).status_code, 302)
+
+
 # --------------------------------------------------------------- pages
 class PageSmokeTests(BaseCase):
     def test_every_page_renders_for_each_role(self):
@@ -467,8 +528,8 @@ class PageSmokeTests(BaseCase):
         appts.add_note(self.fd, appt, "hello")
         for email, paths in [
             ("fd@t.test", ["/", "/dashboard", "/slots", "/slots?archived=1", "/slots/bulk", "/appointments",
-                           f"/appointments/{appt}", "/alerts"]),
-            ("a@t.test", ["/dashboard", "/slots", "/slots/bulk", "/appointments", f"/appointments/{appt}"]),
+                           f"/appointments/{appt}", "/alerts", "/messages"]),
+            ("a@t.test", ["/dashboard", "/slots", "/slots/bulk", "/appointments", f"/appointments/{appt}", "/messages"]),
         ]:
             c = self.client_as(email)
             for p in paths:

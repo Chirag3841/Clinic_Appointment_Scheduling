@@ -1,58 +1,124 @@
 {% extends "base.html" %}
-{% block title %}Sign in · ClinicFlow Operations{% endblock %}
+{% block title %}Sign in · DentalSmile{% endblock %}
 {% block content %}
 <div class="login-split">
+  <!-- Left Hero Panel -->
   <div class="login-hero">
-    <div class="hero-grid-bg"></div>
+    <!-- Subtle flowing wave SVG background -->
+    <svg class="hero-waves" viewBox="0 0 800 900" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="waveGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#0d9488" stop-opacity="0.18"/>
+          <stop offset="100%" stop-color="#0f293a" stop-opacity="0.06"/>
+        </linearGradient>
+      </defs>
+      <path d="M-100,200 C150,100 350,320 600,220 C750,160 850,240 900,200 L900,900 L-100,900 Z" fill="url(#waveGrad)"/>
+      <path d="M-100,380 C180,280 380,480 650,360 C780,300 860,360 900,340 L900,900 L-100,900 Z" fill="url(#waveGrad)" opacity="0.7"/>
+      <path d="M-100,560 C200,470 420,650 700,520 C800,480 870,530 900,510 L900,900 L-100,900 Z" fill="url(#waveGrad)" opacity="0.5"/>
+    </svg>
+
+    <div class="hero-orb hero-orb-1"></div>
+    <div class="hero-orb hero-orb-2"></div>
+
     <div class="hero-content">
-      <div class="hero-badge">
+      <div class="hero-pill">
         <span class="pulse-dot"></span>
-        Clinical Operations &amp; Triage Suite
+        Dental Office Scheduling &amp; Care Ops
       </div>
-      <h2>Precision scheduling &amp; care coordination for modern clinics.</h2>
-      <p>Coordinate provider availability, prevent booking overlaps at the database layer, and message your care team in real time.</p>
+
+      <div class="hero-emblem">
+        <!-- DentalSmile Tooth + Clock + Checkmark Emblem -->
+        <svg width="72" height="72" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="toothGrad" x1="12" y1="8" x2="68" y2="72" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#14b8a6"/>
+              <stop offset="100%" stop-color="#0f293a"/>
+            </linearGradient>
+          </defs>
+          <path d="M24 14C15.5 14 10 21.5 10 30.5C10 41 15 47.5 17.5 56C19.5 63 22 70 27 70C31.5 70 33 62 36 56.5C37.5 53.8 42.5 53.8 44 56.5C47 62 48.5 70 53 70C58 70 60.5 63 62.5 56C65 47.5 70 41 70 30.5C70 21.5 64.5 14 56 14C50 14 45.5 17.5 40 17.5C34.5 17.5 30 14 24 14Z" stroke="url(#toothGrad)" stroke-width="3.6" stroke-linejoin="round" fill="rgba(255,255,255,0.55)"/>
+          <circle cx="40" cy="37" r="14" stroke="url(#toothGrad)" stroke-width="3" fill="#ffffff"/>
+          <path d="M33.5 37.5L38 42L51 28" stroke="#0d9488" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <h1 class="hero-brand-title">DentalSmile</h1>
+      <p class="hero-tagline">Clinic appointment scheduling</p>
+      <p class="hero-desc">
+        Coordinate multi-provider availability, eliminate double-bookings at the database layer, and catch unconfirmed visits before slots go empty.
+      </p>
 
       <div class="hero-stats">
         <div class="hero-stat-card">
-          <strong>GiST Exclusion Locks</strong>
-          <span>Zero double-booking enforced inside PostgreSQL</span>
+          <strong>Zero Double-Bookings</strong>
+          <span>PostgreSQL GiST exclusion locks</span>
         </div>
         <div class="hero-stat-card">
-          <strong>Append-Only Audit Log</strong>
-          <span>Immutable timeline for every triage &amp; status move</span>
+          <strong>Immutable Audit Trail</strong>
+          <span>Append-only visit &amp; status history</span>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- Right Login Panel -->
   <div class="login-panel">
     <div class="login-box">
-      <div class="login-brand">
-        <div class="brand-logo">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-            <path d="M12 3v18M3 12h18"/>
-          </svg>
-        </div>
-        <span>ClinicFlow</span>
+      <div class="login-header">
+        <span class="login-eyebrow">Staff Portal</span>
+        <h2>Welcome back</h2>
+        <p class="muted">Sign in with your clinic email and password to access your workspace.</p>
       </div>
-
-      <h1>Sign in to workspace</h1>
-      <p class="muted">Enter your authorized clinic credentials to continue.</p>
 
       <form method="post" action="{{ url_for('login', next=request.args.get('next')) }}" class="stack-form">
         <div class="field">
           <label for="email">Work Email</label>
-          <input id="email" name="email" type="email" value="{{ email }}" placeholder="you@clinic.test" required autofocus autocomplete="username">
+          <div class="input-wrap">
+            <svg class="input-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+              <polyline points="22,6 12,13 2,6"/>
+            </svg>
+            <input id="email" name="email" type="email" value="{{ email }}" placeholder="you@clinic.test" required autofocus autocomplete="username">
+          </div>
         </div>
 
         <div class="field">
           <label for="password">Password</label>
-          <input id="password" name="password" type="password" placeholder="••••••••" required autocomplete="current-password">
+          <div class="input-wrap">
+            <svg class="input-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <input id="password" name="password" type="password" placeholder="••••••••" required autocomplete="current-password">
+            <button type="button" class="toggle-pass" id="togglePass" aria-label="Show password">
+              Show
+            </button>
+          </div>
         </div>
 
-        <button type="submit" class="btn btn-full">Sign in →</button>
+        <button type="submit" class="btn-login">
+          <span>Sign in to workspace</span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+          </svg>
+        </button>
       </form>
+
+      <div class="login-footer-note">
+        Protected by role-based access control · Front Desk &amp; Providers
+      </div>
     </div>
   </div>
 </div>
+
+<script>
+  const toggleBtn = document.getElementById('togglePass');
+  const passInput = document.getElementById('password');
+  if (toggleBtn && passInput) {
+    toggleBtn.addEventListener('click', () => {
+      const isHidden = passInput.type === 'password';
+      passInput.type = isHidden ? 'text' : 'password';
+      toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
+    });
+  }
+</script>
 {% endblock %}

@@ -322,13 +322,13 @@ def alert_dismiss(appt_id):
 @app.route("/messages")
 @auth.login_required
 def messages_page():
-    mailbox = messages.get_mailbox(g.user["id"])
+    mailbox = messages.get_mailbox(g.user)
     return render_template(
         "messages.html",
         inbox=mailbox["inbox"],
         sent=mailbox["sent"],
         colleagues=messages.list_colleagues(g.user["id"]),
-        recent_appts=messages.list_recent_appointments(),
+        recent_appts=messages.list_recent_appointments(g.user),
         prefill_to=request.args.get("to", ""),
         prefill_appt=request.args.get("appt_id", ""),
         prefill_subject=request.args.get("subject", ""),
