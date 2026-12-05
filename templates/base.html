@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}ClinicFlow · Clinic Scheduler{% endblock %}</title>
+  <title>{% block title %}DentalSmile · Clinic Scheduler{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="{% if not g.user %}auth-body{% endif %}">
@@ -12,13 +12,15 @@
     <aside class="sidebar">
       <a class="sidebar-brand" href="{{ url_for('home') }}">
         <div class="brand-logo">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-            <path d="M12 3v18M3 12h18"/>
+          <svg width="24" height="24" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M24 14C15.5 14 10 21.5 10 30.5C10 41 15 47.5 17.5 56C19.5 63 22 70 27 70C31.5 70 33 62 36 56.5C37.5 53.8 42.5 53.8 44 56.5C47 62 48.5 70 53 70C58 70 60.5 63 62.5 56C65 47.5 70 41 70 30.5C70 21.5 64.5 14 56 14C50 14 45.5 17.5 40 17.5C34.5 17.5 30 14 24 14Z" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>
+            <circle cx="40" cy="37" r="14" stroke="#ffffff" stroke-width="4.5" fill="rgba(255,255,255,0.12)"/>
+            <path d="M33.5 37.5L38 42L51 28" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
         <div>
-          <span class="brand-name">ClinicFlow</span>
-          <span class="brand-sub">Care Operations</span>
+          <span class="brand-name">DentalSmile</span>
+          <span class="brand-sub">Clinic Scheduling</span>
         </div>
       </a>
 
