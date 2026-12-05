@@ -32,9 +32,16 @@
   {% if actions.book %}
   <form method="post" action="{{ url_for('book_slot', appt_id=appt.id) }}" class="grid-form">
     <label>Patient name <input name="patient_name" placeholder="Full name" required></label>
-    <label>Patient contact <input name="patient_contact" placeholder="Phone or email" required></label>
+    <label>Phone (10 digits)
+      <input type="tel" name="patient_phone" maxlength="10" pattern="[0-9]{10}" inputmode="numeric"
+             placeholder="9876543210" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10)">
+    </label>
+    <label>OR Email
+      <input type="email" name="patient_email" placeholder="patient@example.com">
+    </label>
     <button class="btn" type="submit">Book this slot</button>
   </form>
+  <p class="muted small top-note">Provide either a 10-digit phone number or an email address.</p>
   {% endif %}
 
   {% if actions.transitions %}

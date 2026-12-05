@@ -80,7 +80,10 @@
             <p class="mail-body">{{ m.body }}</p>
 
             <div class="mail-actions">
-              <a href="{{ url_for('messages_page', to=m.sender_id, appt_id=m.appointment_id or '', subject='Re: ' + m.subject) }}" class="btn btn-sm btn-secondary">Reply</a>
+              {% set reply_subject = m.subject if m.subject.lower().startswith('re:') else 'Re: ' + m.subject %}
+              <a href="{{ url_for('messages_page', to=m.sender_id, appt_id=m.appointment_id or '', subject=reply_subject) }}"
+                 class="btn btn-sm btn-secondary js-reply" data-target="reply-{{ m.id }}"
+                 aria-expanded="false" aria-controls="reply-{{ m.id }}">Reply</a>
               {% if not m.read_at %}
                 <form method="post" action="{{ url_for('message_mark_read', msg_id=m.id) }}" class="inline">
                   <button type="submit" class="btn btn-sm">Mark as read</button>
@@ -89,6 +92,18 @@
                 <span class="muted small">Read</span>
               {% endif %}
             </div>
+
+            <form id="reply-{{ m.id }}" class="reply-form" method="post" action="{{ url_for('message_send') }}" hidden>
+              <input type="hidden" name="recipient_id" value="{{ m.sender_id }}">
+              <input type="hidden" name="subject" value="{{ reply_subject }}">
+              <input type="hidden" name="reply_to" value="{{ m.id }}">
+              {% if m.appointment_id %}<input type="hidden" name="appointment_id" value="{{ m.appointment_id }}">{% endif %}
+              <span class="muted small">Replying to <strong>{{ m.sender_name }}</strong> · {{ reply_subject }}</span>
+              <textarea name="body" rows="3" required placeholder="Write your reply…" aria-label="Reply to {{ m.sender_name }}"></textarea>
+              <div class="reply-actions">
+                <button type="submit" class="btn btn-sm">Send reply →</button>
+              </div>
+            </form>
           </article>
         {% else %}
           <p class="muted empty-cell">Your inbox is empty.</p>
@@ -122,4 +137,20 @@
     </section>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('.js-reply').forEach(function (link) {
+    link.addEventListener('click', function (event) {
+      event.preventDefault();
+      var form = document.getElementById(link.dataset.target);
+      var opening = form.hidden;
+      form.hidden = !opening;
+      link.setAttribute('aria-expanded', String(opening));
+      link.textContent = opening ? 'Cancel reply' : 'Reply';
+      if (opening) { form.querySelector('textarea').focus(); }
+    });
+  });
+</script>
 {% endblock %}

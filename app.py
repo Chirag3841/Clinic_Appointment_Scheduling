@@ -2,6 +2,7 @@
 
 Routes only parse input and call the service layer; every rule lives in services/."""
 import os
+import re
 from datetime import date, datetime, time, timezone
 
 from dotenv import load_dotenv
@@ -232,7 +233,23 @@ def edit_slot(appt_id):
 @app.post("/appointments/<int:appt_id>/book")
 @auth.login_required
 def book_slot(appt_id):
-    appts.book_slot(g.user, appt_id, request.form.get("patient_name"), request.form.get("patient_contact"))
+    phone = (request.form.get("patient_phone") or "").strip()
+    email = (request.form.get("patient_email") or "").strip()
+    legacy_contact = (request.form.get("patient_contact") or "").strip()
+
+    if phone or email:
+        if phone and not re.fullmatch(r"\d{10}", phone):
+            raise BadRequest("Phone number must be exactly 10 digits.")
+        if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            raise BadRequest("Please enter a valid email address.")
+        patient_contact = phone or email
+    else:
+        patient_contact = legacy_contact
+
+    if not patient_contact:
+        raise BadRequest("Please provide either a 10-digit phone number or an email address.")
+
+    appts.book_slot(g.user, appt_id, request.form.get("patient_name"), patient_contact)
     flash("Appointment requested.", "success")
     return _detail(appt_id)
 
@@ -345,7 +362,13 @@ def message_send():
         request.form.get("body"),
         appointment_id=_int(request.form.get("appointment_id"), "Appointment", required=False),
     )
-    flash("Message sent to colleague.", "success")
+    reply_to = _int(request.form.get("reply_to"), "Reply-to", required=False)
+    if reply_to:
+        try:  # replying implies the original has been read; ignore ids that are not ours
+            messages.mark_read(g.user, reply_to)
+        except HTTPException:
+            pass
+    flash("Reply sent." if reply_to else "Message sent to colleague.", "success")
     return redirect(url_for("messages_page"))
 
 

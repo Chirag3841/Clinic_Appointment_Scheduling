@@ -696,3 +696,16 @@ body.auth-body {
   .nav-label, .brand-sub { display: none; }
   .main-wrapper { margin-left: 0; width: 100%; padding: 18px; }
 }
+
+.mail-actions { flex-wrap: wrap; }
+.reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+.reply-form[hidden] { display: none; }
+.reply-form textarea { width: 100%; }
+.reply-actions { display: flex; justify-content: flex-end; }

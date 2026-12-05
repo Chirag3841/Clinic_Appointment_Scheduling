@@ -515,6 +515,43 @@ class MessageTests(BaseCase):
         self.assertEqual(self.client_as("fd@t.test").post(f"/messages/{msg_id}/read").status_code, 302)
         self.assertEqual(messages.count_unread(self.fd_id), 0)
 
+    def test_inline_reply_flow(self):
+        appt = self.make_appt(self.a_id, self.t0, status="confirmed", patient="Reply Patient")
+        a, fd = self.client_as("a@t.test"), self.client_as("fd@t.test")
+        a.post("/messages/send", data={"recipient_id": self.fd_id, "subject": "Room change", "body": "Move my 3pm",
+                                       "appointment_id": appt})
+        msg = db.fetch_one("SELECT id FROM staff_messages")["id"]
+        page = fd.get("/messages").data.decode()
+        # the inbox renders an inline reply form wired to the original sender, subject and appointment
+        self.assertIn(f'id="reply-{msg}"', page)
+        self.assertIn(f'name="recipient_id" value="{self.a_id}"', page)
+        self.assertIn('name="subject" value="Re: Room change"', page)
+        self.assertIn(f'name="appointment_id" value="{appt}"', page)
+        self.assertEqual(messages.count_unread(self.fd_id), 1)
+        # submitting it delivers the reply to the original sender and marks the original as read
+        r = fd.post("/messages/send", data={"recipient_id": self.a_id, "subject": "Re: Room change", "reply_to": msg,
+                                            "appointment_id": appt, "body": "Done, moved to 4pm."})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(messages.count_unread(self.fd_id), 0)
+        reply = db.fetch_one("SELECT * FROM staff_messages WHERE sender_id = %s", (self.fd_id,))
+        self.assertEqual((reply["recipient_id"], reply["subject"], reply["appointment_id"]), (self.a_id, "Re: Room change", appt))
+        self.assertIn(b"Done, moved to 4pm.", a.get("/messages").data)
+        # replying to a reply does not stack "Re: Re:"
+        page = a.get("/messages").data.decode()
+        self.assertIn('name="subject" value="Re: Room change"', page)
+        self.assertNotIn("Re: Re:", page)
+
+    def test_reply_to_cannot_touch_someone_elses_message(self):
+        a = self.client_as("a@t.test")
+        a.post("/messages/send", data={"recipient_id": self.fd_id, "subject": "private", "body": "x"})
+        msg = db.fetch_one("SELECT id FROM staff_messages")["id"]
+        # Dr B forges reply_to pointing at a message addressed to front desk: the reply still sends,
+        # but the original is NOT marked read for its real recipient
+        r = self.client_as("b@t.test").post("/messages/send", data={
+            "recipient_id": self.a_id, "subject": "Re: private", "body": "hi", "reply_to": msg})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(messages.count_unread(self.fd_id), 1)
+
     def test_messages_require_login(self):
         c = self.app.test_client()
         self.assertEqual(c.get("/messages").status_code, 302)
