@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_pill %}
+{% block title %}Clinic Mail · ClinicFlow{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Clinic Mail</h1>
+    <p class="muted">Internal coordination and appointment handoffs between front desk and providers.</p>
+  </div>
+</div>
+
+<div class="mail-layout">
+  <!-- Compose Card -->
+  <section class="card compose-card">
+    <h2>Compose Message</h2>
+    <form method="post" action="{{ url_for('message_send') }}" class="stack-form">
+      <div class="field">
+        <label for="recipient_id">To Colleague</label>
+        <select id="recipient_id" name="recipient_id" required>
+          <option value="">Select staff member…</option>
+          {% for c in colleagues %}
+            <option value="{{ c.id }}" {% if prefill_to == c.id|string %}selected{% endif %}>
+              {{ c.name }} ({{ c.role | humanize | title }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="appointment_id">Link Appointment <span class="muted small">(optional)</span></label>
+        <select id="appointment_id" name="appointment_id">
+          <option value="">None — General message</option>
+          {% for a in recent_appts %}
+            <option value="{{ a.id }}" {% if prefill_appt == a.id|string %}selected{% endif %}>
+              #{{ a.id }} · {{ a.patient_name or 'Open Slot' }} ({{ a.provider_name }} · {{ a.start_time | localdt('%d %b, %I:%M %p') }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="subject">Subject</label>
+        <input id="subject" name="subject" type="text" value="{{ prefill_subject }}" placeholder="e.g., Schedule overlap check / Patient arrived early" required>
+      </div>
+
+      <div class="field">
+        <label for="body">Message</label>
+        <textarea id="body" name="body" rows="4" placeholder="Write your note or handoff instruction…" required></textarea>
+      </div>
+
+      <button type="submit" class="btn btn-full">Send Internal Mail →</button>
+    </form>
+  </section>
+
+  <!-- Inbox & Sent Column -->
+  <div class="mail-feeds">
+    <section class="card">
+      <div class="section-header-row">
+        <h2>Inbox ({{ inbox | length }})</h2>
+        {% if unread_msg_count %}<span class="pill pill-requested">{{ unread_msg_count }} unread</span>{% endif %}
+      </div>
+
+      <div class="mail-list">
+        {% for m in inbox %}
+          <article class="mail-item {% if not m.read_at %}unread{% endif %}">
+            <div class="mail-item-top">
+              <div>
+                <strong>{{ m.sender_name }}</strong>
+                <span class="badge">{{ m.sender_role | humanize }}</span>
+                {% if m.appointment_id %}
+                  <a href="{{ url_for('appointment_detail', appt_id=m.appointment_id) }}" class="appt-chip">
+                    Appt #{{ m.appointment_id }}{% if m.appt_patient %} · {{ m.appt_patient }}{% endif %}
+                  </a>
+                {% endif %}
+              </div>
+              <span class="muted small">{{ m.created_at | localdt }}</span>
+            </div>
+
+            <div class="mail-subject">{{ m.subject }}</div>
+            <p class="mail-body">{{ m.body }}</p>
+
+            <div class="mail-actions">
+              <a href="{{ url_for('messages_page', to=m.sender_id, appt_id=m.appointment_id or '', subject='Re: ' + m.subject) }}" class="btn btn-sm btn-secondary">Reply</a>
+              {% if not m.read_at %}
+                <form method="post" action="{{ url_for('message_mark_read', msg_id=m.id) }}" class="inline">
+                  <button type="submit" class="btn btn-sm">Mark as read</button>
+                </form>
+              {% else %}
+                <span class="muted small">Read</span>
+              {% endif %}
+            </div>
+          </article>
+        {% else %}
+          <p class="muted empty-cell">Your inbox is empty.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Sent ({{ sent | length }})</h2>
+      <div class="mail-list">
+        {% for m in sent %}
+          <article class="mail-item">
+            <div class="mail-item-top">
+              <div>
+                <span class="muted">To:</span> <strong>{{ m.recipient_name }}</strong>
+                {% if m.appointment_id %}
+                  <a href="{{ url_for('appointment_detail', appt_id=m.appointment_id) }}" class="appt-chip">
+                    Appt #{{ m.appointment_id }}
+                  </a>
+                {% endif %}
+              </div>
+              <span class="muted small">{{ m.created_at | localdt }}</span>
+            </div>
+            <div class="mail-subject">{{ m.subject }}</div>
+            <p class="mail-body">{{ m.body }}</p>
+          </article>
+        {% else %}
+          <p class="muted empty-cell">No sent messages yet.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

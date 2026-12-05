@@ -1,0 +1,15 @@
+# Render Blueprint (optional): New + -> Blueprint, or just create a Web Service by hand with the same values.
+services:
+  - type: web
+    name: clinic-appointment-scheduling
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: DATABASE_URL      # Supabase *Session pooler* URL (IPv4). Paste it in the Render dashboard.
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CLINIC_TZ
+        value: Asia/Kolkata

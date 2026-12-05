@@ -1,0 +1,501 @@
+"""Server-side invariant tests (Flask test client + service layer).
+
+    python -m unittest tests.test_invariants -v
+
+They need DATABASE_URL (from .env). To protect your real data they run in a THROWAWAY schema called
+`clinic_test`, which is created fresh at the start and dropped at the end: your real tables are never touched.
+"""
+import os
+import unittest
+from datetime import date, datetime, time, timedelta, timezone
+
+from dotenv import load_dotenv
+
+load_dotenv()
+os.environ.setdefault("SECRET_KEY", "test-secret-key")
+
+import psycopg2  # noqa: E402
+
+import db  # noqa: E402
+from services import alerts, appointments as appts, bulk  # noqa: E402
+from services.auth import hash_password  # noqa: E402
+from werkzeug.exceptions import BadRequest, Forbidden  # noqa: E402
+
+TEST_SCHEMA = "clinic_test"
+PASSWORD = "pw-for-tests"
+UTC = timezone.utc
+
+
+def setUpModule():
+    os.environ.pop("DB_SCHEMA", None)
+    with db.transaction() as cur:
+        cur.execute(f"DROP SCHEMA IF EXISTS {TEST_SCHEMA} CASCADE; CREATE SCHEMA {TEST_SCHEMA}")
+    os.environ["DB_SCHEMA"] = TEST_SCHEMA
+    db.init_schema()
+
+
+def tearDownModule():
+    os.environ.pop("DB_SCHEMA", None)
+    with db.transaction() as cur:
+        cur.execute(f"DROP SCHEMA IF EXISTS {TEST_SCHEMA} CASCADE")
+
+
+def fmt_local(dt):
+    return dt.astimezone(db.CLINIC_TZ).strftime("%Y-%m-%dT%H:%M")
+
+
+class BaseCase(unittest.TestCase):
+    """Fresh users for every test: 1 front desk, providers A and B, and a logged-out client."""
+
+    def setUp(self):
+        from app import app
+        app.config["TESTING"] = True
+        self.app = app
+        with db.transaction() as cur:
+            cur.execute("TRUNCATE alert_dismissals, appointment_events, visit_notes, appointment_care_team, "
+                        "appointments, users RESTART IDENTITY CASCADE")
+            h = hash_password(PASSWORD)
+            ids = []
+            for email, name, role in [("fd@t.test", "Front Desk", "front_desk"),
+                                      ("a@t.test", "Dr A", "provider"), ("b@t.test", "Dr B", "provider")]:
+                cur.execute("INSERT INTO users (email, password_hash, name, role) VALUES (%s,%s,%s,%s) RETURNING id",
+                            (email, h, name, role))
+                ids.append(cur.fetchone()["id"])
+        self.fd_id, self.a_id, self.b_id = ids
+        self.fd = {"id": self.fd_id, "role": "front_desk"}
+        self.pa = {"id": self.a_id, "role": "provider"}
+        self.pb = {"id": self.b_id, "role": "provider"}
+        # A base time far enough ahead that nothing here is ever "in the past".
+        self.t0 = (datetime.now(UTC) + timedelta(days=10)).replace(minute=0, second=0, microsecond=0)
+
+    # ---- helpers
+    def client_as(self, email):
+        c = self.app.test_client()
+        r = c.post("/login", data={"email": email, "password": PASSWORD})
+        self.assertEqual(r.status_code, 302, "login failed")
+        return c
+
+    def make_appt(self, provider_id, start, minutes=30, status="open", patient="Pat Ient", reason=None):
+        end = start + timedelta(minutes=minutes)
+        with db.transaction() as cur:
+            cur.execute("""INSERT INTO appointments (provider_id, start_time, end_time, status, patient_name,
+                           patient_contact, cancellation_reason) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (provider_id, start, end, status, None if status == "open" else patient,
+                         None if status == "open" else "555-0100", reason))
+            appt_id = cur.fetchone()["id"]
+            appts._log_event(cur, appt_id, self.fd_id, "slot_created", {})
+        return appt_id
+
+    def status_of(self, appt_id):
+        return db.fetch_one("SELECT status FROM appointments WHERE id = %s", (appt_id,))["status"]
+
+    def events_of(self, appt_id):
+        return db.fetch_all("SELECT * FROM appointment_events WHERE appointment_id = %s ORDER BY id", (appt_id,))
+
+    def post_status(self, client, appt_id, status, reason=""):
+        return client.post(f"/appointments/{appt_id}/status", data={"status": status, "reason": reason})
+
+
+# --------------------------------------------------------------------- RBAC
+class RbacTests(BaseCase):
+    def test_provider_cannot_create_slot_for_another_provider(self):
+        c = self.client_as("a@t.test")
+        r = c.post("/slots", data={"provider_id": self.b_id,
+                                   "start_time": fmt_local(self.t0), "end_time": fmt_local(self.t0 + timedelta(minutes=30))})
+        self.assertEqual(r.status_code, 403)
+        self.assertIn(b"only create slots for themselves", r.data)
+        self.assertEqual(db.fetch_one("SELECT COUNT(*) AS n FROM appointments")["n"], 0)
+
+    def test_provider_can_create_own_slot_and_front_desk_any(self):
+        pa = self.client_as("a@t.test")
+        r = pa.post("/slots", data={"provider_id": self.a_id, "start_time": fmt_local(self.t0),
+                                    "end_time": fmt_local(self.t0 + timedelta(minutes=30))})
+        self.assertEqual(r.status_code, 302)
+        fd = self.client_as("fd@t.test")
+        r = fd.post("/slots", data={"provider_id": self.b_id, "start_time": fmt_local(self.t0),
+                                    "end_time": fmt_local(self.t0 + timedelta(minutes=30))})
+        self.assertEqual(r.status_code, 302)
+
+    def test_provider_cannot_reassign_but_front_desk_can(self):
+        appt = self.make_appt(self.a_id, self.t0)
+        pa = self.client_as("a@t.test")
+        r = pa.post(f"/appointments/{appt}/reassign", data={"provider_id": self.b_id})
+        self.assertEqual(r.status_code, 403)
+        # the service itself also refuses (defence in depth)
+        with self.assertRaises(Forbidden):
+            appts.reassign_provider(self.pa, appt, self.b_id)
+        fd = self.client_as("fd@t.test")
+        r = fd.post(f"/appointments/{appt}/reassign", data={"provider_id": self.b_id})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(db.fetch_one("SELECT provider_id FROM appointments WHERE id=%s", (appt,))["provider_id"], self.b_id)
+        self.assertIn("provider_reassigned", [e["event_type"] for e in self.events_of(appt)])
+
+    def test_only_note_author_can_edit(self):
+        appt = self.make_appt(self.a_id, self.t0, status="confirmed")
+        appts.add_care_team_member(self.fd, appt, self.b_id)
+        note_id = appts.add_note(self.pa, appt, "original")
+        for who, email in [("front desk", "fd@t.test"), ("care-team provider", "b@t.test")]:
+            r = self.client_as(email).post(f"/notes/{note_id}/edit", data={"content": "hacked"})
+            self.assertEqual(r.status_code, 403, who)
+        self.assertEqual(db.fetch_one("SELECT content FROM visit_notes WHERE id=%s", (note_id,))["content"], "original")
+        r = self.client_as("a@t.test").post(f"/notes/{note_id}/edit", data={"content": "updated"})
+        self.assertEqual(r.status_code, 302)
+        ev = [e for e in self.events_of(appt) if e["event_type"] == "note_edited"]
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["metadata"]["previous_content"], "original")
+
+    def test_provider_cannot_confirm_or_cancel(self):
+        appt = self.make_appt(self.a_id, self.t0, status="requested")
+        pa = self.client_as("a@t.test")
+        self.assertEqual(self.post_status(pa, appt, "confirmed").status_code, 403)
+        self.assertEqual(self.post_status(pa, appt, "cancelled", "nope").status_code, 403)
+        self.assertEqual(self.status_of(appt), "requested")
+
+    def test_provider_cannot_see_unrelated_appointment(self):
+        appt = self.make_appt(self.b_id, self.t0, status="confirmed")
+        self.assertEqual(self.client_as("a@t.test").get(f"/appointments/{appt}").status_code, 403)
+        self.assertEqual(self.client_as("fd@t.test").get(f"/appointments/{appt}").status_code, 200)
+
+    def test_provider_cannot_book_and_alerts_are_front_desk_only(self):
+        appt = self.make_appt(self.a_id, self.t0)
+        pa = self.client_as("a@t.test")
+        r = pa.post(f"/appointments/{appt}/book", data={"patient_name": "X", "patient_contact": "1"})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(pa.get("/alerts").status_code, 403)
+
+    def test_login_required(self):
+        c = self.app.test_client()
+        for path in ["/dashboard", "/slots", "/appointments", "/alerts", "/appointments/export?date=2026-01-01"]:
+            self.assertEqual(c.get(path).status_code, 302, path)
+
+
+# ------------------------------------------------------------ state machine
+class StateMachineTests(BaseCase):
+    def test_illegal_moves_return_400_with_reason(self):
+        fd = self.client_as("fd@t.test")
+        pa = self.client_as("a@t.test")
+
+        requested = self.make_appt(self.a_id, self.t0, status="requested")
+        r = self.post_status(pa, requested, "completed")  # owner is allowed 'completed' but the move is illegal
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(b"Illegal status change", r.data)
+        self.assertIn(b"requested", r.data)
+
+        future = self.make_appt(self.a_id, self.t0 + timedelta(hours=1), status="confirmed")
+        r = self.post_status(fd, future, "no_show")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(b"before the appointment", r.data)
+
+        in_progress = self.make_appt(self.a_id, self.t0 + timedelta(hours=2), status="checked_in")
+        r = self.post_status(fd, in_progress, "cancelled", "changed my mind")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(b"Cannot cancel", r.data)
+
+        confirmed = self.make_appt(self.a_id, self.t0 + timedelta(hours=3), status="confirmed")
+        r = self.post_status(fd, confirmed, "cancelled", "   ")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(b"reason is required", r.data)
+
+        open_slot = self.make_appt(self.a_id, self.t0 + timedelta(hours=4))
+        self.assertEqual(self.post_status(fd, open_slot, "checked_in").status_code, 400)
+        self.assertEqual(self.post_status(fd, requested, "open").status_code, 400)
+        self.assertEqual(self.post_status(fd, requested, "bogus").status_code, 400)
+
+        for appt, expected in [(requested, "requested"), (future, "confirmed"), (in_progress, "checked_in"),
+                               (confirmed, "confirmed"), (open_slot, "open")]:
+            self.assertEqual(self.status_of(appt), expected)
+
+    def test_failed_transition_writes_no_event(self):
+        appt = self.make_appt(self.a_id, self.t0, status="requested")
+        before = len(self.events_of(appt))
+        # the owner may complete in general, but requested -> completed is illegal
+        self.assertEqual(self.post_status(self.client_as("a@t.test"), appt, "completed").status_code, 400)
+        self.assertEqual(len(self.events_of(appt)), before)
+        # front desk is not allowed to mark completed at all (only the owning provider)
+        self.assertEqual(self.post_status(self.client_as("fd@t.test"), appt, "completed").status_code, 403)
+        self.assertEqual(len(self.events_of(appt)), before)
+
+    def test_no_show_allowed_after_start_by_owner_and_front_desk(self):
+        past = datetime.now(UTC) - timedelta(hours=3)
+        a1 = self.make_appt(self.a_id, past, status="confirmed")
+        a2 = self.make_appt(self.a_id, past - timedelta(hours=2), status="confirmed")
+        self.assertEqual(self.post_status(self.client_as("a@t.test"), a1, "no_show").status_code, 302)
+        self.assertEqual(self.post_status(self.client_as("fd@t.test"), a2, "no_show").status_code, 302)
+        self.assertEqual(self.status_of(a1), "no_show")
+
+    def test_full_happy_path_logs_every_step(self):
+        fd, pa = self.client_as("fd@t.test"), self.client_as("a@t.test")
+        appt = self.make_appt(self.a_id, self.t0)
+        r = fd.post(f"/appointments/{appt}/book", data={"patient_name": "Pat", "patient_contact": "555"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.post_status(fd, appt, "confirmed").status_code, 302)
+        self.assertEqual(self.post_status(pa, appt, "checked_in").status_code, 302)
+        self.assertEqual(self.post_status(pa, appt, "completed").status_code, 302)
+        self.assertEqual(self.status_of(appt), "completed")
+        moves = [(e["metadata"]["from"], e["metadata"]["to"]) for e in self.events_of(appt)
+                 if e["event_type"] == "status_changed"]
+        self.assertEqual(moves, [("open", "requested"), ("requested", "confirmed"),
+                                 ("confirmed", "checked_in"), ("checked_in", "completed")])
+        # a final status cannot move again
+        self.assertEqual(self.post_status(fd, appt, "cancelled", "late").status_code, 400)
+
+    def test_cancel_records_reason_and_event(self):
+        appt = self.make_appt(self.a_id, self.t0, status="requested")
+        self.assertEqual(self.post_status(self.client_as("fd@t.test"), appt, "cancelled", "Patient travelling").status_code, 302)
+        row = db.fetch_one("SELECT status, cancellation_reason FROM appointments WHERE id=%s", (appt,))
+        self.assertEqual((row["status"], row["cancellation_reason"]), ("cancelled", "Patient travelling"))
+        self.assertEqual(self.events_of(appt)[-1]["metadata"]["reason"], "Patient travelling")
+
+    def test_events_are_immutable_in_the_database(self):
+        appt = self.make_appt(self.a_id, self.t0)
+        with self.assertRaises(psycopg2.Error):
+            db.execute("UPDATE appointment_events SET event_type = 'x' WHERE appointment_id = %s", (appt,))
+        with self.assertRaises(psycopg2.Error):
+            db.execute("DELETE FROM appointment_events WHERE appointment_id = %s", (appt,))
+
+    def test_edit_only_while_open(self):
+        appt = self.make_appt(self.a_id, self.t0)
+        pa = self.client_as("a@t.test")
+        new = {"start_time": fmt_local(self.t0 + timedelta(hours=1)), "end_time": fmt_local(self.t0 + timedelta(hours=2))}
+        self.assertEqual(pa.post(f"/appointments/{appt}/edit", data=new).status_code, 302)
+        appts.book_slot(self.fd, appt, "Pat", "555")
+        r = pa.post(f"/appointments/{appt}/edit", data=new)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(b"Only open slots can be edited", r.data)
+
+    def test_overlap_rejected_but_cancelled_and_archived_do_not_block(self):
+        fd = self.client_as("fd@t.test")
+        first = self.make_appt(self.a_id, self.t0)
+        clash = {"provider_id": self.a_id, "start_time": fmt_local(self.t0 + timedelta(minutes=15)),
+                 "end_time": fmt_local(self.t0 + timedelta(minutes=45))}
+        r = fd.post("/slots", data=clash)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(b"overlaps", r.data)
+        appts.transition_status(self.fd, first, "cancelled", "no longer needed")
+        self.assertEqual(fd.post("/slots", data=clash).status_code, 302)  # cancelled slot no longer blocks
+        # archived slot doesn't block either
+        second = self.make_appt(self.a_id, self.t0 + timedelta(hours=5))
+        appts.archive_slot(self.fd, second)
+        self.make_appt(self.a_id, self.t0 + timedelta(hours=5))
+        # restoring it now collides, and says so
+        with self.assertRaises(BadRequest):
+            appts.restore_slot(self.fd, second)
+
+    def test_archive_and_restore_keep_history(self):
+        appt = self.make_appt(self.a_id, self.t0)
+        appts.archive_slot(self.pa, appt)
+        self.assertIsNotNone(db.fetch_one("SELECT archived_at FROM appointments WHERE id=%s", (appt,))["archived_at"])
+        appts.restore_slot(self.pa, appt)
+        self.assertEqual([e["event_type"] for e in self.events_of(appt)], ["slot_created", "slot_archived", "slot_restored"])
+        live = self.make_appt(self.a_id, self.t0 + timedelta(hours=2), status="confirmed")
+        with self.assertRaises(BadRequest):
+            appts.archive_slot(self.fd, live)
+
+
+# ------------------------------------------------------------- care team
+class CareTeamTests(BaseCase):
+    def test_care_team_member_sees_appointment_and_it_is_logged(self):
+        appt = self.make_appt(self.b_id, self.t0, status="confirmed")
+        pa = self.client_as("a@t.test")
+        self.assertEqual(pa.get(f"/appointments/{appt}").status_code, 403)
+        self.assertEqual(appts.search_appointments(self.pa)["total"], 0)
+        appts.add_care_team_member(self.fd, appt, self.a_id)
+        self.assertEqual(pa.get(f"/appointments/{appt}").status_code, 200)
+        self.assertEqual(appts.search_appointments(self.pa)["total"], 1)
+        appts.remove_care_team_member(self.pb, appt, self.a_id)  # the owner may remove
+        self.assertEqual(appts.search_appointments(self.pa)["total"], 0)
+        self.assertEqual([e["event_type"] for e in self.events_of(appt)][-2:], ["care_team_added", "care_team_removed"])
+
+    def test_care_team_rules(self):
+        appt = self.make_appt(self.a_id, self.t0)
+        with self.assertRaises(BadRequest):
+            appts.add_care_team_member(self.fd, appt, self.a_id)  # owner is not "supporting"
+        appts.add_care_team_member(self.fd, appt, self.b_id)
+        with self.assertRaises(BadRequest):
+            appts.add_care_team_member(self.fd, appt, self.b_id)  # duplicate
+        with self.assertRaises(Forbidden):
+            appts.add_care_team_member(self.pb, appt, self.b_id)  # supporting provider cannot manage the team
+
+    def test_reassign_removes_new_owner_from_care_team(self):
+        appt = self.make_appt(self.a_id, self.t0)
+        appts.add_care_team_member(self.fd, appt, self.b_id)
+        appts.reassign_provider(self.fd, appt, self.b_id)
+        n = db.fetch_one("SELECT COUNT(*) AS n FROM appointment_care_team WHERE appointment_id=%s", (appt,))["n"]
+        self.assertEqual(n, 0)
+
+
+# ----------------------------------------------------------------- alerts
+class AlertTests(BaseCase):
+    def test_24h_dismissal_reappears_inside_final_hour(self):
+        start = self.t0
+        appt = self.make_appt(self.a_id, start, status="requested")
+        ids = lambda now: [r["id"] for r in alerts.get_active_alerts(self.fd, now=now)]
+
+        self.assertEqual(ids(start - timedelta(hours=30)), [])          # outside the 24h window
+        self.assertEqual(ids(start - timedelta(hours=5)), [appt])       # inside the window
+        self.assertEqual(alerts.dismiss_alert(self.fd, appt, now=start - timedelta(hours=5)), "24h")
+        self.assertEqual(ids(start - timedelta(hours=5)), [])           # dismissed: hidden
+        self.assertEqual(ids(start - timedelta(hours=2)), [])           # still hidden before the last hour
+        self.assertEqual(ids(start - timedelta(minutes=30)), [appt])    # REAPPEARS inside the final hour
+        self.assertEqual(alerts.count_active_alerts(self.fd, now=start - timedelta(minutes=30)), 1)
+        self.assertEqual(alerts.dismiss_alert(self.fd, appt, now=start - timedelta(minutes=30)), "1h")
+        self.assertEqual(ids(start - timedelta(minutes=20)), [])        # dismissed again: stays hidden
+        tiers = [r["window_tier"] for r in db.fetch_all("SELECT window_tier FROM alert_dismissals ORDER BY id")]
+        self.assertEqual(tiers, ["24h", "1h"])
+
+    def test_confirmed_or_archived_appointments_do_not_alert(self):
+        a = self.make_appt(self.a_id, self.t0, status="requested")
+        b = self.make_appt(self.a_id, self.t0 + timedelta(hours=1), status="confirmed")
+        now = self.t0 - timedelta(hours=3)
+        self.assertEqual([r["id"] for r in alerts.get_active_alerts(self.fd, now=now)], [a])
+        appts.transition_status(self.fd, a, "confirmed")
+        self.assertEqual(alerts.get_active_alerts(self.fd, now=now), [])
+        with self.assertRaises(BadRequest):
+            alerts.dismiss_alert(self.fd, b, now=now)  # nothing to dismiss
+        with self.assertRaises(Forbidden):
+            alerts.get_active_alerts(self.pa, now=now)
+
+
+# ------------------------------------------------------------------- bulk
+class BulkTests(BaseCase):
+    def setUp(self):
+        super().setUp()
+        self.day = (datetime.now(db.CLINIC_TZ) + timedelta(days=14)).date()
+
+    def local(self, hh, mm=0):
+        return datetime.combine(self.day, time(hh, mm), tzinfo=db.CLINIC_TZ)
+
+    def test_skips_colliding_slots_and_reports_both(self):
+        existing = self.make_appt(self.a_id, self.local(9, 30))                 # blocks 09:30
+        self.make_appt(self.a_id, self.local(10, 0), status="cancelled", reason="x")  # cancelled: no block
+        archived = self.make_appt(self.a_id, self.local(10, 30))
+        appts.archive_slot(self.fd, archived)                                    # archived: no block
+        report = bulk.generate_slots(self.fd, self.a_id, self.day, self.day, {self.day.weekday()},
+                                     time(9, 0), time(11, 0), 30)
+        created = [r["start"].astimezone(db.CLINIC_TZ).strftime("%H:%M") for r in report["created"]]
+        skipped = [(r["start"].astimezone(db.CLINIC_TZ).strftime("%H:%M"), r["reason"]) for r in report["skipped"]]
+        self.assertEqual(created, ["09:00", "10:00", "10:30"])
+        self.assertEqual(skipped, [("09:30", "overlaps an existing slot")])
+        self.assertIsNotNone(existing)
+        # running it again creates nothing new: everything now collides
+        again = bulk.generate_slots(self.fd, self.a_id, self.day, self.day, {self.day.weekday()},
+                                    time(9, 0), time(11, 0), 30)
+        self.assertEqual((len(again["created"]), len(again["skipped"])), (0, 4))
+
+    def test_bulk_rbac_and_validation(self):
+        args = (self.day, self.day, {self.day.weekday()}, time(9, 0), time(10, 0), 30)
+        with self.assertRaises(Forbidden):
+            bulk.generate_slots(self.pa, self.b_id, *args)
+        self.assertEqual(len(bulk.generate_slots(self.pa, self.a_id, *args)["created"]), 2)
+        with self.assertRaises(BadRequest):
+            bulk.generate_slots(self.fd, self.a_id, self.day, self.day - timedelta(days=1), {0}, time(9), time(10), 30)
+        with self.assertRaises(BadRequest):
+            bulk.generate_slots(self.fd, self.a_id, self.day, self.day, set(), time(9), time(10), 30)
+
+    def test_bulk_page_reports_created_and_skipped(self):
+        self.make_appt(self.a_id, self.local(9, 0))
+        r = self.client_as("fd@t.test").post("/slots/bulk", data={
+            "provider_id": self.a_id, "date_from": self.day.isoformat(), "date_to": self.day.isoformat(),
+            "weekdays": [str(self.day.weekday())], "start_time": "09:00", "end_time": "10:00", "duration": "30"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b"Created: 1", r.data)
+        self.assertIn(b"Skipped: 1", r.data)
+        self.assertIn(b"overlaps an existing slot", r.data)
+
+
+# ----------------------------------------------------------- search / csv
+class SearchAndCsvTests(BaseCase):
+    def test_search_filter_sort_paginate(self):
+        for i in range(12):
+            self.make_appt(self.a_id, self.t0 + timedelta(hours=i), status="confirmed", patient=f"Alice {i:02d}")
+        self.make_appt(self.a_id, self.t0 + timedelta(hours=20), status="requested", patient="Bob 100%")
+        self.make_appt(self.b_id, self.t0 + timedelta(hours=1), status="confirmed", patient="Alice Other")
+
+        res = appts.search_appointments(self.fd, q="alice")
+        self.assertEqual((res["total"], len(res["rows"]), res["pages"]), (13, 10, 2))
+        self.assertEqual(len(appts.search_appointments(self.fd, q="alice", page=2)["rows"]), 3)
+        self.assertEqual(appts.search_appointments(self.fd, q="alice", page=99)["page"], 2)  # clamped
+        self.assertEqual(appts.search_appointments(self.fd, q="%")["total"], 1)             # only the literal '%'
+        self.assertEqual(appts.search_appointments(self.fd, q="A_ice")["total"], 0)         # '_' is not a wildcard
+        self.assertEqual(appts.search_appointments(self.fd, status="requested")["total"], 1)
+        self.assertEqual(appts.search_appointments(self.fd, provider_id=self.b_id)["total"], 1)
+        day = (self.t0).astimezone(db.CLINIC_TZ).date()
+        self.assertGreater(appts.search_appointments(self.fd, date_from=day, date_to=day)["total"], 0)
+        self.assertEqual(appts.search_appointments(self.fd, date_from=day + timedelta(days=60))["total"], 0)
+
+        by_time = appts.search_appointments(self.fd, sort="start_time", direction="desc")["rows"]
+        self.assertTrue(all(by_time[i]["start_time"] >= by_time[i + 1]["start_time"] for i in range(len(by_time) - 1)))
+        by_provider = [r["provider_name"] for r in appts.search_appointments(self.fd, sort="provider")["rows"]]
+        self.assertEqual(by_provider, sorted(by_provider))
+        with self.assertRaises(BadRequest):
+            appts.search_appointments(self.fd, sort="patient_name; DROP TABLE users")
+        with self.assertRaises(BadRequest):
+            appts.search_appointments(self.fd, status="weird")
+
+    def test_provider_search_is_scoped_on_the_server(self):
+        self.make_appt(self.a_id, self.t0, patient="Mine", status="confirmed")
+        self.make_appt(self.b_id, self.t0, patient="Theirs", status="confirmed")
+        c = self.client_as("a@t.test")
+        page = c.get("/appointments?q=").data
+        self.assertIn(b"Mine", page)
+        self.assertNotIn(b"Theirs", page)
+        # even asking explicitly for the other provider's rows returns nothing
+        self.assertNotIn(b"Theirs", c.get(f"/appointments?provider_id={self.b_id}").data)
+
+    def test_csv_export(self):
+        local_day = self.t0.astimezone(db.CLINIC_TZ).date()
+        self.make_appt(self.a_id, self.t0, status="confirmed", patient="=HYPERLINK(\"http://evil\")")
+        self.make_appt(self.b_id, self.t0, status="confirmed", patient="Plain Name")
+        r = self.client_as("fd@t.test").get(f"/appointments/export?date={local_day.isoformat()}")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.mimetype == "text/csv")
+        text = r.data.decode()
+        self.assertIn("patient_name", text.splitlines()[0])
+        self.assertIn("Plain Name", text)
+        self.assertNotIn(",=HYPERLINK", text)      # formula neutralised
+        self.assertIn("'=HYPERLINK", text)
+        # a provider's export contains only their own rows
+        mine = self.client_as("a@t.test").get(f"/appointments/export?date={local_day.isoformat()}").data.decode()
+        self.assertNotIn("Plain Name", mine)
+        self.assertEqual(self.client_as("fd@t.test").get("/appointments/export?date=nonsense").status_code, 400)
+
+
+# --------------------------------------------------------------- pages
+class PageSmokeTests(BaseCase):
+    def test_every_page_renders_for_each_role(self):
+        appt = self.make_appt(self.a_id, self.t0, status="requested")
+        appts.add_note(self.fd, appt, "hello")
+        for email, paths in [
+            ("fd@t.test", ["/", "/dashboard", "/slots", "/slots?archived=1", "/slots/bulk", "/appointments",
+                           f"/appointments/{appt}", "/alerts"]),
+            ("a@t.test", ["/dashboard", "/slots", "/slots/bulk", "/appointments", f"/appointments/{appt}"]),
+        ]:
+            c = self.client_as(email)
+            for p in paths:
+                r = c.get(p, follow_redirects=True)
+                self.assertEqual(r.status_code, 200, f"{email} {p}")
+        self.assertEqual(self.client_as("fd@t.test").get("/appointments/99999").status_code, 404)
+
+    def test_dashboard_numbers_and_chart_data(self):
+        now = datetime.now(UTC)
+        self.make_appt(self.a_id, now - timedelta(days=1, hours=1), status="no_show")
+        self.make_appt(self.a_id, now - timedelta(days=2, hours=2), status="completed")
+        self.make_appt(self.a_id, now + timedelta(days=1), status="confirmed")
+        self.make_appt(self.b_id, now + timedelta(days=2), status="checked_in")
+        from services import dashboard
+        d = dashboard.get_dashboard(self.fd)
+        self.assertEqual(d["kpi"]["upcoming_confirmed"], 1)
+        self.assertEqual(d["kpi"]["checked_in_now"], 1)
+        self.assertEqual(len(d["chart"]["labels"]), 8)
+        self.assertEqual(sum(d["chart"]["totals"]), 2)
+        self.assertEqual(sum(d["chart"]["no_shows"]), 1)
+        self.assertIn(50.0, d["chart"]["rates"])
+        self.assertEqual({r["status"]: r["count"] for r in d["by_status"]}["confirmed"], 1)
+        mine = dashboard.get_dashboard(self.pb)
+        self.assertEqual(mine["kpi"]["checked_in_now"], 1)
+        self.assertEqual(mine["kpi"]["upcoming_confirmed"], 0)
+        self.assertEqual([r["name"] for r in mine["by_provider"]], ["Dr B"])
+
+
+if __name__ == "__main__":
+    unittest.main()

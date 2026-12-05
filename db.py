@@ -1,0 +1,96 @@
+"""PostgreSQL connection helpers with connection pooling."""
+import os
+import re
+import sys
+from contextlib import contextmanager
+from zoneinfo import ZoneInfo
+
+import psycopg2
+from dotenv import load_dotenv
+from psycopg2 import pool, sql as pgsql
+from psycopg2.extras import RealDictCursor
+
+load_dotenv()
+
+CLINIC_TZ = ZoneInfo(os.getenv("CLINIC_TZ", "Asia/Kolkata"))
+_pool = None
+
+
+def _get_pool():
+    global _pool
+    if _pool is None:
+        url = os.getenv("DATABASE_URL")
+        if not url:
+            raise RuntimeError("DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
+        _pool = pool.ThreadedConnectionPool(
+            minconn=1,
+            maxconn=10,
+            dsn=url,
+            sslmode=os.getenv("DB_SSLMODE", "require"),
+            cursor_factory=RealDictCursor,
+        )
+    return _pool
+
+
+def _connect():
+    conn = _get_pool().getconn()
+    schema = os.getenv("DB_SCHEMA")
+    with conn.cursor() as cur:
+        if schema:
+            if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
+                raise RuntimeError("DB_SCHEMA must be a simple lowercase identifier.")
+            cur.execute(pgsql.SQL("SET search_path TO {}, public, extensions").format(pgsql.Identifier(schema)))
+        else:
+            cur.execute("SET search_path TO public, extensions")
+    conn.commit()
+    return conn
+
+
+@contextmanager
+def transaction():
+    """Yield a cursor inside one transaction: commit on success, roll back on any error."""
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            yield cur
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        _get_pool().putconn(conn)
+
+
+def fetch_all(sql, params=None):
+    with transaction() as cur:
+        cur.execute(sql, params)
+        return cur.fetchall()
+
+
+def fetch_one(sql, params=None):
+    with transaction() as cur:
+        cur.execute(sql, params)
+        return cur.fetchone()
+
+
+def execute(sql, params=None):
+    """Run a single write statement; returns the number of affected rows."""
+    with transaction() as cur:
+        cur.execute(sql, params)
+        return cur.rowcount
+
+
+def init_schema():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
+    with open(path, encoding="utf-8") as f:
+        sql = f.read()
+    with transaction() as cur:
+        cur.execute(sql)
+    print("schema.sql applied.")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["init"]:
+        init_schema()
+    else:
+        print("Usage: python db.py init")

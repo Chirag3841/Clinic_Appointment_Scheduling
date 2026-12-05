@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_pill %}
+{% block title %}Appointments · Clinic Scheduler{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Appointments</h1>
+    <p class="muted">Filter, inspect, and export patient appointments across providers.</p>
+  </div>
+</div>
+
+<section class="card">
+  <form method="get" action="{{ url_for('appointments') }}" class="grid-form">
+    <label>Patient name
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="Search patient…">
+    </label>
+    <label>Provider
+      <select name="provider_id">
+        <option value="">All providers</option>
+        {% for p in providers %}<option value="{{ p.id }}" {% if filters.provider_id == p.id|string %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Status
+      <select name="status">
+        <option value="">Any status</option>
+        {% for s in STATUSES %}<option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s | humanize }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>From
+      <input type="date" name="date_from" value="{{ filters.date_from }}">
+    </label>
+    <label>To
+      <input type="date" name="date_to" value="{{ filters.date_to }}">
+    </label>
+    <label>Sort by
+      <select name="sort">
+        {% for key, label in [('start_time','Time'),('status','Status'),('provider','Provider')] %}
+          <option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Order
+      <select name="dir">
+        <option value="asc" {% if filters.dir == 'asc' %}selected{% endif %}>Ascending</option>
+        <option value="desc" {% if filters.dir == 'desc' %}selected{% endif %}>Descending</option>
+      </select>
+    </label>
+    <label class="check">
+      <input type="checkbox" name="archived" value="1" {% if filters.archived %}checked{% endif %}> Include archived
+    </label>
+    <div class="form-actions">
+      <button type="submit" class="btn">Search</button>
+      <a href="{{ url_for('appointments') }}" class="btn btn-secondary">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="table-meta">
+    <p><strong>{{ result.total }}</strong> match{{ '' if result.total == 1 else 'es' }} · page {{ result.page }} of {{ result.pages }}</p>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Provider</th><th>Status</th><th>Patient</th><th></th></tr></thead>
+      <tbody>
+      {% for a in result.rows %}
+        <tr {% if a.archived_at %}class="archived"{% endif %}>
+          <td><strong>{{ a.start_time | localdt }}</strong></td>
+          <td>{{ a.provider_name }}</td>
+          <td>{{ status_pill(a.status) }}</td>
+          <td>{{ a.patient_name or '—' }}</td>
+          <td class="text-right"><a href="{{ url_for('appointment_detail', appt_id=a.id) }}" class="btn btn-sm btn-secondary">Open →</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted empty-cell">No appointments match your current filters.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if result.pages > 1 %}
+  <nav class="pager">
+    {% if result.page > 1 %}<a class="btn btn-sm btn-secondary" href="{{ url_for('appointments', page=result.page - 1, **filters) }}">← Previous</a>{% endif %}
+    {% if result.page < result.pages %}<a class="btn btn-sm btn-secondary" href="{{ url_for('appointments', page=result.page + 1, **filters) }}">Next →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Export a day (CSV)</h2>
+  <form method="get" action="{{ url_for('export_csv') }}" class="inline-export-form">
+    <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" required></label>
+    <button type="submit" class="btn btn-secondary">Download CSV</button>
+  </form>
+</section>
+{% endblock %}

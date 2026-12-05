@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Alerts · Clinic Scheduler{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Unconfirmed appointments</h1>
+    <p class="muted">Requested appointments starting within 24 hours that nobody has confirmed. A dismissed alert comes back once the appointment is less than 1 hour away.</p>
+  </div>
+</div>
+
+<section class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Starts in</th><th>Patient</th><th>Provider</th><th></th></tr></thead>
+      <tbody>
+      {% for a in rows %}
+        {% set mins = ((a.start_time - now).total_seconds() // 60) | int %}
+        <tr {% if mins <= 60 %}class="urgent"{% endif %}>
+          <td><strong>{{ a.start_time | localdt }}</strong></td>
+          <td>
+            <span class="pill {% if mins <= 60 %}pill-no_show{% else %}pill-requested{% endif %}">
+              {% if mins < 60 %}{{ mins }} min{% else %}{{ mins // 60 }} h {{ mins % 60 }} min{% endif %}
+            </span>
+          </td>
+          <td><strong>{{ a.patient_name }}</strong> <span class="muted small">{{ a.patient_contact }}</span></td>
+          <td>{{ a.provider_name }}</td>
+          <td class="actions text-right">
+            <a href="{{ url_for('appointment_detail', appt_id=a.id) }}" class="btn btn-sm">Open &amp; confirm</a>
+            <form method="post" action="{{ url_for('alert_dismiss', appt_id=a.id) }}" class="inline">
+              <button type="submit" class="btn btn-sm btn-secondary">Dismiss</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted empty-cell">No active alerts. 🎉</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

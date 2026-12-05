@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_pill %}
+{% block title %}Appointment #{{ appt.id }} · Clinic Scheduler{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('appointments') }}">← Back to Appointments</a>
+</div>
+
+<div class="page-header">
+  <div class="title-with-badges">
+    <h1>Appointment #{{ appt.id }}</h1>
+    {{ status_pill(appt.status) }}
+    {% if appt.archived_at %}<span class="badge">archived</span>{% endif %}
+  </div>
+</div>
+
+<section class="card">
+  <h2>Overview</h2>
+  <dl class="facts">
+    <dt>When</dt><dd><strong>{{ appt.start_time | localdt }}</strong> – {{ appt.end_time | localdt('%I:%M %p') }}</dd>
+    <dt>Provider</dt><dd>{{ appt.provider_name }}</dd>
+    <dt>Patient</dt><dd>{{ appt.patient_name or '—' }} {% if appt.patient_contact %}<span class="muted">({{ appt.patient_contact }})</span>{% endif %}</dd>
+    {% if appt.cancellation_reason %}<dt>Cancelled because</dt><dd class="error-message">{{ appt.cancellation_reason }}</dd>{% endif %}
+  </dl>
+</section>
+
+{# ------------------------------------------------------------ actions #}
+{% if actions.book or actions.transitions or actions.edit or actions.archive or actions.restore or actions.reassign %}
+<section class="card">
+  <h2>Actions</h2>
+
+  {% if actions.book %}
+  <form method="post" action="{{ url_for('book_slot', appt_id=appt.id) }}" class="grid-form">
+    <label>Patient name <input name="patient_name" placeholder="Full name" required></label>
+    <label>Patient contact <input name="patient_contact" placeholder="Phone or email" required></label>
+    <button class="btn" type="submit">Book this slot</button>
+  </form>
+  {% endif %}
+
+  {% if actions.transitions %}
+  <div class="action-row">
+    {% for t in actions.transitions %}
+      {% if t == 'cancelled' %}
+        <form method="post" action="{{ url_for('change_status', appt_id=appt.id) }}" class="inline-form">
+          <input type="hidden" name="status" value="cancelled">
+          <input name="reason" placeholder="Cancellation reason" required>
+          <button class="btn btn-danger" type="submit">Cancel appointment</button>
+        </form>
+      {% else %}
+        <form method="post" action="{{ url_for('change_status', appt_id=appt.id) }}" class="inline">
+          <input type="hidden" name="status" value="{{ t }}">
+          <button class="btn" type="submit">
+            {{ {'confirmed': 'Confirm', 'checked_in': 'Check in', 'completed': 'Mark completed', 'no_show': 'Mark no-show'}[t] }}
+          </button>
+        </form>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if actions.edit %}
+  <details>
+    <summary>Edit slot time</summary>
+    <form method="post" action="{{ url_for('edit_slot', appt_id=appt.id) }}" class="grid-form">
+      <label>Start <input type="datetime-local" name="start_time" value="{{ appt.start_time | localinput }}" required></label>
+      <label>End <input type="datetime-local" name="end_time" value="{{ appt.end_time | localinput }}" required></label>
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if actions.reassign %}
+  <details>
+    <summary>Reassign provider</summary>
+    <form method="post" action="{{ url_for('reassign', appt_id=appt.id) }}" class="grid-form">
+      <label>New provider
+        <select name="provider_id">
+          {% for p in providers if p.id != appt.provider_id %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn" type="submit">Reassign</button>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if actions.archive or actions.restore %}
+  <div class="action-row border-top-subtle">
+    {% if actions.archive %}
+      <form method="post" action="{{ url_for('archive', appt_id=appt.id) }}" class="inline"><button class="btn btn-secondary" type="submit">Archive</button></form>
+    {% endif %}
+    {% if actions.restore %}
+      <form method="post" action="{{ url_for('restore', appt_id=appt.id) }}" class="inline"><button class="btn btn-secondary" type="submit">Restore</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{# ---------------------------------------------------------- care team & notes #}
+<div class="two-col">
+  <section class="card">
+    <h2>Care team</h2>
+    <p class="muted small-mb">Owning provider: <strong>{{ appt.provider_name }}</strong>. Supporting providers also see this appointment on their schedule.</p>
+    <ul class="chip-list">
+      {% for m in care_team %}
+        <li class="chip">
+          <span>{{ m.name }}</span>
+          {% if actions.manage_care_team %}
+          <form method="post" action="{{ url_for('care_team_remove', appt_id=appt.id) }}" class="inline">
+            <input type="hidden" name="provider_id" value="{{ m.id }}">
+            <button type="submit" class="chip-remove" title="Remove">remove</button>
+          </form>
+          {% endif %}
+        </li>
+      {% else %}<li class="muted">No supporting providers.</li>{% endfor %}
+    </ul>
+    {% if actions.manage_care_team and addable %}
+    <form method="post" action="{{ url_for('care_team_add', appt_id=appt.id) }}" class="inline-form">
+      <select name="provider_id">{% for p in addable %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+      <button class="btn btn-secondary" type="submit">Add to care team</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Visit notes</h2>
+    {% for n in notes %}
+      <article class="note">
+        <header><strong>{{ n.author_name }}</strong> · {{ n.created_at | localdt }}
+          {% if n.updated_at != n.created_at %}<span class="muted">(edited {{ n.updated_at | localdt }})</span>{% endif %}</header>
+        <p>{{ n.content }}</p>
+        {% if n.author_id == g.user.id %}
+        <details>
+          <summary>Edit my note</summary>
+          <form method="post" action="{{ url_for('note_edit', note_id=n.id) }}" class="stack-form-sm">
+            <textarea name="content" rows="3" required>{{ n.content }}</textarea>
+            <button class="btn btn-sm btn-secondary" type="submit">Save changes</button>
+          </form>
+        </details>
+        {% endif %}
+      </article>
+    {% else %}<p class="muted small-mb">No notes yet.</p>{% endfor %}
+
+    <form method="post" action="{{ url_for('note_add', appt_id=appt.id) }}" class="stack-form-sm">
+      <label for="note-content">Add a note</label>
+      <textarea id="note-content" name="content" rows="3" placeholder="Write clinical or front-desk notes…" required></textarea>
+      <div><button class="btn" type="submit">Add note</button></div>
+    </form>
+  </section>
+</div>
+
+{# ----------------------------------------------------------- timeline #}
+<section class="card">
+  <h2>Timeline <span class="muted small">(append-only)</span></h2>
+  <ol class="timeline">
+    {% for e in events %}
+      {% set m = e.metadata %}
+      <li>
+        <time>{{ e.created_at | localdt }}</time>
+        <span class="who">{{ e.actor_name or 'System' }}</span>
+        <span class="what">
+        {% if e.event_type == 'slot_created' %}created the slot{% if m.via == 'bulk' %} (bulk generator){% endif %}
+        {% elif e.event_type == 'status_changed' %}changed status {{ status_pill(m['from']) }} → {{ status_pill(m['to']) }}
+          {% if m.reason %}<em>— {{ m.reason }}</em>{% endif %}{% if m.patient_name %}<em>— patient {{ m.patient_name }}</em>{% endif %}
+        {% elif e.event_type == 'slot_edited' %}edited the slot time
+        {% elif e.event_type == 'slot_archived' %}archived it
+        {% elif e.event_type == 'slot_restored' %}restored it
+        {% elif e.event_type == 'provider_reassigned' %}reassigned the provider: {{ m.from_name }} → {{ m.to_name }}
+        {% elif e.event_type == 'care_team_added' %}added {{ m.name }} to the care team
+        {% elif e.event_type == 'care_team_removed' %}removed {{ m.name or 'a provider' }} from the care team{% if m.reason %} <em>({{ m.reason }})</em>{% endif %}
+        {% elif e.event_type == 'note_added' %}added visit note #{{ m.note_id }}
+        {% elif e.event_type == 'note_edited' %}edited visit note #{{ m.note_id }}
+        {% elif e.event_type == 'alert_dismissed' %}dismissed the unconfirmed alert ({{ m.window_tier }})
+        {% else %}{{ e.event_type | humanize }}{% endif %}
+        </span>
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

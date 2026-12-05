@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Sign in · ClinicFlow Operations{% endblock %}
+{% block content %}
+<div class="login-split">
+  <div class="login-hero">
+    <div class="hero-grid-bg"></div>
+    <div class="hero-content">
+      <div class="hero-badge">
+        <span class="pulse-dot"></span>
+        Clinical Operations &amp; Triage Suite
+      </div>
+      <h2>Precision scheduling &amp; care coordination for modern clinics.</h2>
+      <p>Coordinate provider availability, prevent booking overlaps at the database layer, and message your care team in real time.</p>
+
+      <div class="hero-stats">
+        <div class="hero-stat-card">
+          <strong>GiST Exclusion Locks</strong>
+          <span>Zero double-booking enforced inside PostgreSQL</span>
+        </div>
+        <div class="hero-stat-card">
+          <strong>Append-Only Audit Log</strong>
+          <span>Immutable timeline for every triage &amp; status move</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="login-panel">
+    <div class="login-box">
+      <div class="login-brand">
+        <div class="brand-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M12 3v18M3 12h18"/>
+          </svg>
+        </div>
+        <span>ClinicFlow</span>
+      </div>
+
+      <h1>Sign in to workspace</h1>
+      <p class="muted">Enter your authorized clinic credentials to continue.</p>
+
+      <form method="post" action="{{ url_for('login', next=request.args.get('next')) }}" class="stack-form">
+        <div class="field">
+          <label for="email">Work Email</label>
+          <input id="email" name="email" type="email" value="{{ email }}" placeholder="you@clinic.test" required autofocus autocomplete="username">
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" placeholder="••••••••" required autocomplete="current-password">
+        </div>
+
+        <button type="submit" class="btn btn-full">Sign in →</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

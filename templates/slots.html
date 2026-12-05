@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_pill %}
+{% block title %}Schedule · Clinic Scheduler{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Schedule</h1>
+    <p class="muted">Create individual availability slots or view upcoming appointments.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('slots_bulk') }}" class="btn btn-secondary">+ Generate Recurring Slots</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>Create a slot</h2>
+  <form method="post" action="{{ url_for('slots') }}" class="grid-form">
+    {% if g.user.role == 'front_desk' %}
+      <label>Provider
+        <select name="provider_id" required>
+          {% for p in providers %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+        </select>
+      </label>
+    {% else %}
+      <input type="hidden" name="provider_id" value="{{ g.user.id }}">
+    {% endif %}
+    <label>Start <input type="datetime-local" name="start_time" required></label>
+    <label>End <input type="datetime-local" name="end_time" required></label>
+    <button type="submit" class="btn">Create slot</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="section-header-row">
+    <h2>Upcoming ({{ rows | length }})</h2>
+    <div class="muted small">
+      {% if include_archived %}<a href="{{ url_for('slots') }}">Hide archived</a>
+      {% else %}<a href="{{ url_for('slots', archived=1) }}">Show archived</a>{% endif %}
+      · Clinic timezone
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Provider</th><th>Status</th><th>Patient</th><th></th></tr></thead>
+      <tbody>
+      {% for a in rows %}
+        <tr {% if a.archived_at %}class="archived"{% endif %}>
+          <td><strong>{{ a.start_time | localdt }}</strong> – {{ a.end_time | localdt('%I:%M %p') }}</td>
+          <td>{{ a.provider_name }}</td>
+          <td>{{ status_pill(a.status) }}{% if a.archived_at %} <span class="badge">archived</span>{% endif %}</td>
+          <td>{{ a.patient_name or '—' }}</td>
+          <td class="text-right"><a href="{{ url_for('appointment_detail', appt_id=a.id) }}" class="btn btn-sm btn-secondary">Open →</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted empty-cell">Nothing scheduled yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
