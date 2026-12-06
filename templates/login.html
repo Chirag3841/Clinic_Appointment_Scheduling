@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Sign in · DentalSmile{% endblock %}
+{% block flashes %}{% endblock %}
 {% block content %}
 <div class="login-split">
   <!-- Left Hero Panel -->
@@ -68,6 +69,16 @@
         <h2>Welcome back</h2>
         <p class="muted">Sign in with your clinic email and password to access your workspace.</p>
       </div>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack" role="alert">
+            {% for category, message in messages %}
+              <div class="flash flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
 
       <form method="post" action="{{ url_for('login', next=request.args.get('next')) }}" class="stack-form">
         <div class="field">

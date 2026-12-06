@@ -1,5 +1,8 @@
 # Decisions
 
+Each entry says what was chosen, what else was possible, and what it costs. Entries marked **Reversed**
+were changed after the first version turned out to be wrong.
+
 ## 1. One `appointments` table for slots and appointments
 A slot is just an `open` appointment; booking updates the same row (`open -> requested`) and fills in patient
 fields. *Alternative:* separate `slots` and `appointments` tables. *Why not:* a second table needs a link, a
@@ -35,12 +38,36 @@ and add notes, but cannot change its status or the care team.
 edges (form input, display, SQL `AT TIME ZONE`). *Cost:* single-clinic assumption.
 
 ## 7. REVERSED: seed data statuses were random, now a fixed weekly pattern
-First version of `seed.py` drew each past appointment's status at random (70/18/12). With 2 to 3 appointments a
-week that produced a chart with a 100% week next to many 0% weeks, which made the dashboard look broken.
-Replaced with a fixed per-week pattern so the 8-week no-show chart has a believable shape.
-(This is a small reversal. If you reverse a bigger decision while you work, log it here as well.)
+The first `seed.py` drew each past appointment's status at random. With 2 to 3 appointments a week that
+produced a chart with a 100% week next to many 0% weeks, which made the dashboard look broken. Replaced with a
+fixed per-week pattern so the 8-week no-show chart has a believable shape.
 
 ## 8. Tests run in a throwaway schema
 Tests need a real Postgres (the overlap constraint and trigger are part of what is tested), but must not wipe
-real data and appointment events cannot be deleted. So they create `clinic_test`, point `search_path` at it, and
-drop it afterwards. *Alternative:* a separate test database, which the user would have to provision.
+real data, and appointment events cannot be deleted. So they create `clinic_test`, point `search_path` at it,
+and drop it afterwards. *Alternative:* a separate test database, which each user would have to provision.
+
+## 9. REVERSED: connection per query, now a small pool with a health check
+The first `db.py` opened a new connection for every call. Each one pays a TLS handshake to the Supabase
+pooler, so a page with several queries was slow. It now uses a pool (1 to 10 connections). The first version
+of the pool had a flaw: when a pooled connection had been dropped, the first request failed and the slot was
+never returned, so repeated drops would eventually exhaust the pool. The checkout now discards a dead
+connection and retries once. *Cost:* one extra round trip (`SET search_path`) per checkout.
+
+## 10. REVERSED: Clinic Mail showed every appointment to everyone, now it follows visibility
+The first Clinic Mail version offered the 40 most recent appointments, with patient names, to every user, let
+a message link any appointment id, and showed the patient name in the recipient's inbox even if the recipient
+had no access to that appointment. Direct access to the appointment page correctly returned 403, so mail was
+a way around the rule. Now the picker only lists appointments the user can see, linking one the user cannot
+see returns 403 (the same answer whether or not the id exists, so ids cannot be probed), and an inbox only
+shows an appointment link and patient name if the viewer is allowed to see that appointment.
+
+## 11. REVERSED: Reply was a link that reloaded the page, now an inline form
+Reply first jumped to the compose form at the top of the page with the subject filled in. It worked, but looked
+like nothing had happened, especially in a long inbox. It now opens a form under the message with the cursor in
+the box; the old link remains as a no-JavaScript fallback. Replying also marks the original as read.
+
+## 12. Error messages belong next to the form on the login page
+Flash messages were rendered above the whole page, outside the login layout, so a wrong password produced a
+banner across the top and made the page scroll. Flashes are now a template block, and the login page shows
+them inside the form panel.
