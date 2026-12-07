@@ -6,14 +6,14 @@
 WARNING: TRUNCATES ALL TABLES. Never run it against a database holding real data.
 
 Demo data (all times are generated relative to "now", so alerts always have something to show):
-  * 1 front-desk user + 3 providers (same demo password, printed at the end)
-  * ~20 past appointments over the last 8 weeks (completed / no_show / cancelled, fixed weekly pattern)
-  * 5 appointments around "now" (completed, checked in right now, confirmed)
-  * 4 'requested' appointments: within 1h, ~6h, ~20h, and ~30h (outside the 24h window)
-      - the 1h one and the 6h one carry a '24h' dismissal, so you can see
+- 1 front-desk user + 3 providers (same demo password, printed at the end)
+- ~20 past appointments over the last 8 weeks (completed / no_show / cancelled, fixed weekly pattern)
+- 5 appointments around "now" (completed, checked in right now, confirmed)
+- 4 'requested' appointments: within 1h, ~6h, ~20h, and ~30h (outside the 24h window)
+  - the 1h one and the 6h one carry a '24h' dismissal, so you can see
         "dismissed stays hidden" (6h) and "dismissed reappears inside 1h" (1h)
-  * 7 future appointments (open, confirmed, one archived)
-  * 3 completed appointments with a supporting provider on the care team and visit notes
+- 7 future appointments (open, confirmed, one archived)
+- 3 completed appointments with a supporting provider on the care team and visit notes
 """
 import random
 import sys
@@ -60,6 +60,14 @@ def round5(dt):
 
 def at(day, hour, minute=0):
     return datetime(day.year, day.month, day.day, hour, minute, tzinfo=db.CLINIC_TZ)
+
+
+def make_contact(patient_name):
+    """Return either a 10-digit phone number or an email address matching booking validation."""
+    if rng.random() < 0.6:
+        return f"{rng.choice(['9', '8', '7'])}{rng.randint(100000000, 999999999)}"
+    slug = patient_name.lower().replace(" ", ".")
+    return f"{slug}@example.com"
 
 
 def weekday_after(n):
@@ -133,10 +141,11 @@ def seed():
                 if all(end <= s or start >= e for s, e in busy[pid]):
                     busy[pid].append((start, end))
                     booked = status != "open"
+                    patient_name = rng.choice(PATIENTS) if booked else None
                     appts.append({
                         "provider_id": pid, "start": start, "end": end, "status": status,
-                        "patient_name": rng.choice(PATIENTS) if booked else None,
-                        "patient_contact": f"555-01{rng.randint(10, 99)}" if booked else None,
+                        "patient_name": patient_name,
+                        "patient_contact": make_contact(patient_name) if booked else None,
                         "reason": reason, "archived": archived, "dismissed": dismissed,
                     })
                     return
