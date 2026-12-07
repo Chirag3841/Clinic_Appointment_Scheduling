@@ -3,13 +3,24 @@
 Six sessions of about two hours each, as in the roadmap. "Actual" is for you to fill in honestly from your
 own tracking. Nobody else knows how long you spent.
 
+## How the work was split, and why in this order
+| # | Session | Why it comes here |
+|---|---|---|
+| Pre | Repo, Supabase database, plan | Everything else needs a database to run against. |
+| 1 | Schema, auth, seed data | Every later rule needs real users, roles and rows to test against. The schema carries the rules that must never fail (overlap, append-only), so it comes first. |
+| 2 | Slots, status state machine, immutable timeline | This is the core domain. The timeline had to be written in the same transaction as each change from the start; adding audit logging afterwards means revisiting every write. |
+| 3 | Care team, visit notes, search | These all hang off appointments and reuse the visibility rule, so they need session 2 finished. |
+| 4 | Bulk generation, CSV, alerts | Bulk needs slots and the overlap rule; alerts need the status machine and the timeline. |
+| 5 | Dashboard and invariant tests | The dashboard only reads data, so it waits for everything it counts. The tests lock in the rules built so far. |
+| 6 | Deployment, docs, submission | Last, because it describes and ships the finished system. |
+
 | Session | Scope | Planned | Actual | Notes |
 |---|---|---|---|---|
 | Pre-work | repo, Supabase, plan | 0.3h | [[__]] | |
-| 1 | schema, auth, seed | 2h | [[__]] | Added overlap exclusion constraint, append-only trigger, CHECK constraints beyond the roadmap |
+| 1 | schema, auth, seed | 2h | [[__]] | Added the overlap exclusion constraint, the append-only trigger and CHECK constraints beyond the roadmap |
 | 2 | slots, state machine, timeline | 2h | [[__]] | |
 | 3 | care team, notes, search | 2h | [[__]] | |
-| 4 | bulk, CSV, alerts | 2h | [[__]] | Added a second `1h` dismissal tier so reappearance is well-defined |
+| 4 | bulk, CSV, alerts | 2h | [[__]] | Added a second `1h` dismissal tier so reappearance is well defined |
 | 5 | dashboard, tests | 2h | [[__]] | Tests run in a throwaway schema so they never touch real data |
 | 6 | deploy, docs, submission | 2h | [[__]] | |
 | Extra | Clinic Mail (internal messages) | none | [[__]] | Not in the roadmap |
@@ -25,9 +36,13 @@ Total planned: 12.3h. Total actual: [[__]]h.
   a connection-pool leak, a wrong Chart.js URL, a reply button that felt broken, a misplaced login
   error). Details are in `ai-prompts.md`.
 * Added beyond the roadmap: tiered alert dismissal, DB-level backstops (CHECK constraints, trigger), CSV
-  formula-injection guard, LIKE-wildcard escaping, scoped dashboard for providers.
-* Deliberately NOT built: email/SMS reminders, patient-facing booking, CSRF tokens, password reset,
-  rate limiting, multi-clinic support.
+  formula-injection guard, LIKE-wildcard escaping, a dashboard scoped for providers.
+
+## What I cut, and what I'd cut if short
+* **Cut from the start:** all of the brief's stretch ideas, a JSON API, patient accounts, password reset,
+  CSRF tokens, login rate limiting, multi-clinic support. See "What I decided not to build" in `architecture.md`.
+* **First to go if time ran out:** Clinic Mail and the UI polish, because neither is one of the ten goals.
+  The brief says eight goals done well beat ten done badly.
 
 ## Where the estimate was wrong
 [[Write 2 or 3 honest sentences: which session took longer or shorter than planned, and why.]]

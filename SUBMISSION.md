@@ -1,60 +1,93 @@
-# Submission: Clinic Appointment Scheduling (DentalSmile)
+# Submission
 
-* **Live URL:** [[https://your-app.onrender.com]]
-* **Repository:** [[https://github.com/your-username/your-repo]]
-* **Stack:** Flask, raw SQL (psycopg2), PostgreSQL (Supabase), Jinja2, vanilla JS, Chart.js. Hosted on Render (free).
+## Links
 
-## Demo accounts
-Password for all three: `Clinic#2026`
+- **GitHub repository:** [[https://github.com/your-username/your-repo]]
+- **Live application:** [[https://your-app.onrender.com]]
 
-| Role | Email |
-|---|---|
-| Front desk | `frontdesk@clinic.test` |
-| Provider | `dr.rao@clinic.test` |
-| Provider | `dr.mehta@clinic.test` |
+## Notes for the reviewer
 
-(`dr.khan@clinic.test` also exists.)
+- **Slow first load.** The app runs on Render's free tier, which sleeps after about 15 minutes idle. The first
+  request after that can take up to a minute while it wakes. Please wait and reload; it is not broken.
+- **Demo data is relative to "now".** `seed.py` creates appointments around the moment it is run, so the
+  unconfirmed alerts and "checked in right now" examples are freshest right after seeding.
+  Last seeded: [[date and time]].
+- **A quick tour (about 3 minutes).**
+  1. Sign in as front desk. The sidebar **Alerts** badge shows unconfirmed appointments within 24 hours; one
+     is inside the final hour, which is the "reappears after dismissal" rule.
+  2. Open any appointment: the **timeline** at the bottom lists every change with the actor, and cannot be edited.
+  3. **Appointments**: search by patient name, filter, sort, page through results.
+  4. **Schedule, Generate recurring slots**: the result lists created and skipped slots.
+  5. Sign in as a provider: only that provider's and care-team appointments are visible; try opening
+     another provider's appointment URL and you get a 403 with a reason.
+- **Extra feature beyond the brief:** Clinic Mail (internal messages between staff, with an inline reply).
+  It is not one of the ten goals. A review found it first leaked patient names to users without access;
+  this was fixed (see `docs/decisions.md`, decision 10).
+- **Tests:** `python -m unittest tests.test_invariants -v`. They need a real PostgreSQL (the overlap constraint
+  and the append-only trigger are part of what is tested) and run in a throwaway schema that is dropped
+  afterwards, so real data is never touched.
+- **Git history.** [[Be honest here. For example: "Most of the application was generated and committed in the
+  first commit. Later commits are the review fixes, UI changes and documentation, made as each was done."
+  Edit this to match what your history really shows when you submit.]]
+- **AI use** is described in `docs/ai-prompts.md`, including the outputs that were wrong.
 
-## Render sleep note
-Free Render web services sleep after about 15 minutes without traffic. The first request after that can take
-up to roughly a minute while the app wakes up; please wait and reload. Demo data is generated relative to
-the moment it was seeded, so the alerts and "checked in right now" examples are freshest right after seeding.
+## Demo credentials
+
+| Role | Email | Password |
+|------|-------|----------|
+| Front desk | `frontdesk@clinic.test` | `Clinic#2026` |
+| Provider | `dr.rao@clinic.test` | `Clinic#2026` |
+| Provider | `dr.mehta@clinic.test` | `Clinic#2026` |
+
+A third provider, `dr.khan@clinic.test`, uses the same password.
+
+## Stack
+
+| Layer | What you used | Why |
+|-------|---------------|-----|
+| Frontend | Server-rendered Jinja2 HTML, CSS, a little vanilla JS, Chart.js from a CDN | No build step and one deployable; every rule stays on the server, so the browser can never be the only line of defence. |
+| Backend | Python 3 with Flask, raw SQL through psycopg2 (no ORM), gunicorn | Every query is visible and explainable. Locking (`SELECT ... FOR UPDATE`), JSONB and the exclusion constraint are plain SQL. Business rules live in `services/`. |
+| Database | PostgreSQL on Supabase | The brief's hardest rules map to Postgres features: an exclusion constraint prevents double-booking even under concurrent requests, a trigger makes the timeline append-only, and `FILTER` aggregates feed the dashboard. |
+| Hosting | Render free web service plus Supabase free database | Both are free, and Flask serves pages and API from one service, so there is nothing separate to deploy for the browser side. |
 
 ## Goal checklist
-| # | Goal | Where | Verified by |
-|---|---|---|---|
-| 1 | Accounts and roles | `services/auth.py`, login/logout, route + service RBAC | `RbacTests` |
-| 2 | Slots (create/edit/book/archive/restore/reassign) | `services/appointments.py`, `slots.html`, `appointment_detail.html` | `RbacTests`, `StateMachineTests` |
-| 3 | Visit notes (author-only edits) | `add_note` / `edit_note` | `test_only_note_author_can_edit` |
-| 4 | Status rules | `transition_status` | `test_illegal_moves_return_400_with_reason` and others |
-| 5 | Care team | `add/remove_care_team_member`, `visibility_clause` | `CareTeamTests` |
-| 6 | Finding appointments (search/filter/sort/paginate) | `search_appointments`, `appointments.html` | `SearchAndCsvTests` |
-| 7 | Bulk availability and CSV | `services/bulk.py` | `BulkTests`, `test_csv_export` |
-| 8 | Dashboard (KPIs, breakdowns, 8-week no-show chart) | `services/dashboard.py`, `dashboard.html` | `test_dashboard_numbers_and_chart_data` |
-| 9 | Immutable history | `appointment_events` + DB trigger | `test_events_are_immutable_in_the_database` |
-| 10 | Unconfirmed alerts (24h / 1h) | `services/alerts.py`, `alerts.html`, sidebar badge | `AlertTests` |
-| Extra | Clinic Mail (internal messages, inline reply, access-controlled) | `services/messages.py`, `messages.html` | `MessageTests` |
 
-Run the tests: `python -m unittest tests.test_invariants -v` (37 tests, throwaway schema, real PostgreSQL).
+| # | Goal | Status | Notes |
+|---|------|--------|-------|
+| 1 | Accounts and roles | Done | Email and password login (`services/auth.py`). Front desk vs provider is enforced by route decorators and again in the service layer; `RbacTests`. |
+| 2 | Appointment slots | Done | Create, edit (only while open), book (same row becomes the appointment), archive, restore, reassign. Archive is refused for live appointments (requested, confirmed, checked in) so a patient never vanishes from the schedule (decision 13). The create form takes start and end time; the bulk generator takes a duration. |
+| 3 | Visit notes | Partial | Add and edit work, and only the author can edit (403 for everyone else, front desk included). Gap: front desk can also add a note, while the brief says providers. [[Update after fixing.]] |
+| 4 | Appointment status | Done | One function, `transition_status()`, checks who (403) then legality (400 with the allowed next status). No-show is allowed once the start time has passed (decision 14). Cancel only from open, requested or confirmed, and the reason is required. |
+| 5 | Care team | Done | Many-to-many `appointment_care_team`. Every provider's lists, search, CSV and dashboard include appointments they own or support. |
+| 6 | Finding appointments | Done | Patient name search, provider, status and date filters, sort by time, status or provider, pagination with the total. All in SQL, with a whitelist for sort columns. |
+| 7 | Bulk availability and CSV | Partial | The generator reports created and skipped (collision) slots; the single-day CSV export works. Gap: one run is capped at 500 slots, so a full-day Monday to Friday pattern for two months (688 slots) is refused. [[Update after fixing.]] |
+| 8 | Dashboard | Done | Four headline numbers, tables by provider and by status, and an 8-week no-show-rate line chart. |
+| 9 | History you cannot rewrite | Done | `appointment_events` is written in the same transaction as every change, and a database trigger rejects UPDATE and DELETE, so even front desk or a direct SQL session cannot change it. |
+| 10 | Unconfirmed alerts | Done | Requested appointments starting within 24 hours, with a badge for front desk. A 24h dismissal is ignored inside the last hour so the alert reappears. Appointments whose start time has already passed no longer alert. |
 
-## Honest self-critique
-[[REWRITE THIS IN YOUR OWN WORDS. The points below are true of the project today.]]
+## How much time did you actually spend?
 
-* **No CSRF tokens.** Cookies are `SameSite=Lax`, which blocks most cross-site POSTs, but a token would be better.
-* **No login rate limiting or password reset.** Accounts are seeded only; there is no sign-up.
-* **Only the owning provider can mark an appointment completed.** This follows the brief literally, but front
-  desk cannot finish a visit if the provider is unavailable.
-* **Alerts cover requested appointments starting in the next 24 hours only.** One that already started and is
-  still unconfirmed no longer alerts.
-* **Single clinic, single timezone.**
-* **Clinic Mail was added after the roadmap** and its first version leaked patient names to users without
-  access. That was found in review and fixed (see `docs/decisions.md`, decision 10). It has no search,
-  attachments or delete.
-* **Errors show on a separate error page** rather than inline next to the form (except on the login page).
-* **Each page runs a few extra queries** for the sidebar badges; fine at this size (see `docs/schema.md`).
-* **Tests run against a real PostgreSQL**, so they need a database with permission to create a schema.
-* [[Add your own: what you would do differently, and what you are least sure about.]]
+[[Total hours, honestly. For example: "About X hours over Y days: Z hours designing and prompting, Z hours
+reviewing and fixing generated code, Z hours testing and debugging, Z hours on documentation and deployment."]]
+See `docs/plan.md` for the session-by-session table.
 
-## Process notes
-Hours are in `docs/plan.md` and AI use is in `docs/ai-prompts.md`.
-[[After you test the live site, add one honest line: what you tested, as whom, and on what date.]]
+## What would you do next, with another 12 hours?
+
+1. Fix the two known goal gaps: restrict note-adding to providers, and make bulk generation insert in batches
+   and allow a full two-month pattern.
+2. Add CSRF tokens to every form and rate-limit login attempts.
+3. Show validation errors inline next to the form instead of on a separate error page.
+4. Add a week-grid calendar view of a provider's day, which is how front desks actually think.
+5. Build the stretch idea with the best value: an email digest of tomorrow's unconfirmed appointments.
+6. Add basic monitoring so a sleeping or failing free-tier host is noticed.
+
+## What are you least happy with in this codebase, and why?
+
+- **`services/appointments.py` does too many jobs** (slots, state machine, care team, notes, search) in about 500
+  lines. It should be split into separate modules.
+- **Errors appear on a separate page** instead of beside the field, which is poor for a front desk working fast.
+- **Clinic Mail was added after the plan** and shipped with an access-control hole that review caught. Features
+  added late get less design time.
+- **Every page runs extra queries** for the sidebar badges (unread mail, and alerts for front desk).
+- **The first commit contains most of the application**, so the git history does not show the order of building.
+- [[Add your own, in your own words.]]

@@ -1,12 +1,19 @@
 # Architecture
 
-## Shape
-A single Flask app. Browsers talk to server-rendered Jinja2 pages; there is no client-side framework and no
-JSON API. Vanilla JS is limited to small UI behaviour (password show/hide, inline mail reply) and Chart.js on
-the dashboard.
+## The moving pieces and where each runs
+| Piece | What it is | Where it runs |
+|---|---|---|
+| Browser | Renders server-sent HTML; a little vanilla JS (password show/hide, inline reply) and Chart.js on the dashboard | The user's device |
+| Flask app | Routes, sessions, error pages (`app.py`) and all business rules (`services/`) | Render free web service, started with `gunicorn app:app` |
+| PostgreSQL | The only datastore, including constraints and a trigger | Supabase free tier, reached over TLS through the Session pooler |
 
+There is no separate API, no single-page app and no background worker. Pages are rendered on the server, and
+things like alerts are computed when a page is viewed, not pushed.
+
+## How they talk
 ```
-browser -> app.py (routes) -> services/*.py (ALL rules) -> db.py (psycopg2 pool, raw SQL) -> PostgreSQL (Supabase)
+browser --HTTPS, signed session cookie--> app.py (routes) -> services/*.py (ALL rules)
+                                              -> db.py (psycopg2 pool, raw SQL) --TLS--> PostgreSQL
 ```
 
 * **app.py** parses forms and query strings, calls one service function, flashes a message, redirects. It
@@ -24,9 +31,39 @@ browser -> app.py (routes) -> services/*.py (ALL rules) -> db.py (psycopg2 pool,
   (`SET search_path`) that doubles as a health check: a connection the database or pooler has silently dropped
   is discarded (freeing its pool slot) and the checkout is retried once. `transaction()` commits on success and
   rolls back on any exception.
-* **templates/ + static/style.css**: Jinja pages with a sidebar layout for signed-in users and a split-screen
-  layout for the login page. Flash messages are a template block, so the login page shows them inside the form
-  panel instead of above the whole page.
+* **templates/ and static/style.css**: a sidebar layout for signed-in users and a split-screen layout for the
+  login page. Flash messages are a template block, so the login page shows them inside the form panel.
+
+## Request path: front desk confirms a requested appointment
+This is one representative action, end to end.
+
+1. **Browser.** On `/appointments/42` the front-desk user clicks **Confirm**. The browser sends
+   `POST /appointments/42/status` with `status=confirmed` and its signed session cookie.
+2. **Render.** gunicorn hands the request to Flask.
+3. **Who is this?** The `before_request` hook calls `auth.load_current_user()`, which reads `user_id` from
+   the session and loads the user into `g.user`.
+4. **Route.** `change_status()` is wrapped by `@auth.login_required`; with no user it redirects to the login page.
+   Otherwise it calls `appointments.transition_status(g.user, 42, "confirmed", reason=...)`.
+5. **Transaction opens.** `db.transaction()` checks a connection out of the pool (the health check runs) and starts
+   a transaction.
+6. **Lock.** `SELECT ... FROM appointments WHERE id = 42 FOR UPDATE`. A missing row is a 404, and a concurrent
+   change to the same appointment has to wait.
+7. **May this user see it?** `_require_view()` gives a 403 if not.
+8. **May this user do this?** Moving to `confirmed` is allowed for front desk only. A provider gets 403
+   "Only front-desk staff can confirm appointments."
+9. **Is the move legal?** `requested -> confirmed` is allowed. Anything else is a 400 whose message names the
+   allowed next status.
+10. **Write.** `UPDATE appointments SET status = 'confirmed'`, then an `INSERT` into `appointment_events` with the
+    actor and `{from: "requested", to: "confirmed"}`.
+11. **Commit.** Both statements commit together, or neither does (any exception rolls back). The connection
+    returns to the pool.
+12. **Response.** The route flashes "Status changed to confirmed." and redirects to `/appointments/42`.
+13. **Next page view.** `get_appointment_detail()` loads the appointment, care team, notes and events, so the
+    timeline shows the new entry. The sidebar badge is recomputed on every render, so this appointment no
+    longer counts as an unconfirmed alert.
+
+If step 7, 8 or 9 fails, the exception is a werkzeug 403/400; the transaction rolls back (no event is written),
+and `handle_http_error` renders the explanation.
 
 ## Authorization (defence in depth)
 1. Route decorators (`login_required`, `front_desk_required`) for coarse checks.
@@ -65,8 +102,6 @@ open --book--> requested --confirm--> confirmed --check in--> checked_in --compl
 cancel: allowed from open / requested / confirmed, reason mandatory.
 Rejected (400) from checked_in / completed / no_show / cancelled.
 ```
-`transition_status()` locks the row (`SELECT ... FOR UPDATE`), checks *who* (403) then *whether legal* (400,
-with a message listing the allowed next status), updates, and inserts the event, all in one transaction.
 
 ## Immutable timeline
 `appointment_events` is append-only: no UPDATE/DELETE routes exist, and a database trigger rejects both
@@ -86,5 +121,19 @@ All timestamps are `timestamptz`. "Today", "this week" and display use one clini
 default `Asia/Kolkata`). HTML `datetime-local` inputs are interpreted in that timezone.
 
 ## Deployment
-Render free web service runs `gunicorn app:app`. Supabase Postgres via the Session pooler (IPv4). Config is
-via `DATABASE_URL`, `SECRET_KEY`, `CLINIC_TZ`. Session cookies are HttpOnly, SameSite=Lax, and Secure on Render.
+Render free web service runs `gunicorn app:app`. Supabase Postgres via the Session pooler (IPv4, which Render's
+free tier needs). Config is via `DATABASE_URL`, `SECRET_KEY`, `CLINIC_TZ`, never in the repository. Session
+cookies are HttpOnly, SameSite=Lax, and Secure on Render.
+
+## What I decided not to build
+* **None of the brief's stretch ideas:** reminder messages, recurring appointments, patient self-service
+  booking, a waitlist, visit-type default durations, rooms or equipment, a printable day sheet, billing
+  notes, an email digest. The ten goals came first.
+* **No JSON API or single-page front end.** Server-rendered pages keep every rule in one place.
+* **No background jobs or push.** Alerts are computed when a page is viewed, so nothing runs if nobody is
+  looking. A scheduler would be needed for reminders or digests.
+* **No patient accounts, sign-up or password reset.** Staff accounts are seeded.
+* **No CSRF tokens and no login rate limiting.** Cookies are `SameSite=Lax`, which blocks most cross-site
+  POSTs. [[Delete this bullet if you add them.]]
+* **No multi-clinic or per-user timezones.** One clinic, one timezone.
+* **No real-time updates.** Pages refresh on reload.

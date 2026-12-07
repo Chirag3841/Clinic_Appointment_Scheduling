@@ -71,3 +71,17 @@ the box; the old link remains as a no-JavaScript fallback. Replying also marks t
 Flash messages were rendered above the whole page, outside the login layout, so a wrong password produced a
 banner across the top and made the page scroll. Flashes are now a template block, and the login page shows
 them inside the form panel.
+
+## 13. Live appointments cannot be archived
+Archive hides a slot from the schedule. It is allowed for open slots and for appointments that have ended
+(completed, no-show, cancelled), where it keeps the history intact. It is refused for requested, confirmed
+and checked-in appointments with a 400 that says to cancel or finish them first. *Why:* archiving a live
+appointment would remove a patient who is still expected from every schedule. *Alternative:* allow archiving
+anything. *Cost:* a front-desk user must cancel (with a reason) before hiding a live appointment.
+
+## 14. No-show is allowed once the start time has passed
+The brief says a no-show is allowed "only after the slot's scheduled time has passed". I read "scheduled time"
+as the **start** time: once the appointment was due to begin and the patient has not arrived, the provider can
+mark a no-show without waiting for the slot to end. *Alternative:* wait until `end_time`. *Cost:* a patient who
+is only late can be marked as a no-show while the slot is still running; a checked-in status is the guard,
+since no-show is only allowed from `confirmed`.
