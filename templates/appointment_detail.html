@@ -148,11 +148,13 @@
       </article>
     {% else %}<p class="muted small-mb">No notes yet.</p>{% endfor %}
 
+    {% if actions.add_note %}
     <form method="post" action="{{ url_for('note_add', appt_id=appt.id) }}" class="stack-form-sm">
       <label for="note-content">Add a note</label>
-      <textarea id="note-content" name="content" rows="3" placeholder="Write clinical or front-desk notes…" required></textarea>
+      <textarea id="note-content" name="content" rows="3" placeholder="Write clinical notes…" required></textarea>
       <div><button class="btn" type="submit">Add note</button></div>
     </form>
+    {% endif %}
   </section>
 </div>
 

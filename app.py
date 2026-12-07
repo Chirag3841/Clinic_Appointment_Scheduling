@@ -14,7 +14,6 @@ load_dotenv()
 
 import db  # noqa: E402
 from services import alerts, appointments as appts, auth, bulk, dashboard, messages  # noqa: E402
-from services import alerts, appointments as appts, auth, bulk, dashboard  # noqa: E402
 
 app = Flask(__name__)
 
@@ -334,6 +333,7 @@ def alert_dismiss(appt_id):
     flash("Alert dismissed." if tier == "24h" else
           "Alert dismissed for the final hour.", "success")
     return redirect(url_for("alerts_page"))
+
 
 # --------------------------------------------------------- staff messages
 @app.route("/messages")

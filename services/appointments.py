@@ -338,7 +338,9 @@ def remove_care_team_member(actor, appt_id, provider_id):
 
 # -------------------------------------------------------------- visit notes
 def add_note(actor, appt_id, content):
-    """Anyone who can see the appointment (front desk, owner, care team) may add a note."""
+    """Only providers who can see the appointment (owner or care team) may add a note."""
+    if actor["role"] != "provider":
+        raise Forbidden("Only providers can add visit notes.")
     content = (content or "").strip()
     if not content:
         raise BadRequest("A note cannot be empty.")
@@ -410,6 +412,7 @@ def _allowed_actions(actor, appt):
         "restore": manage and archived,
         "reassign": fd and not archived and status in REASSIGNABLE,
         "manage_care_team": manage and not archived,
+        "add_note": actor["role"] == "provider",
         "transitions": transitions,
     }
 

@@ -133,6 +133,11 @@ class RbacTests(BaseCase):
     def test_only_note_author_can_edit(self):
         appt = self.make_appt(self.a_id, self.t0, status="confirmed")
         appts.add_care_team_member(self.fd, appt, self.b_id)
+        # front desk cannot add visit notes (providers only)
+        self.assertEqual(
+            self.client_as("fd@t.test").post(f"/appointments/{appt}/notes", data={"content": "fd note"}).status_code,
+            403,
+        )
         note_id = appts.add_note(self.pa, appt, "original")
         for who, email in [("front desk", "fd@t.test"), ("care-team provider", "b@t.test")]:
             r = self.client_as(email).post(f"/notes/{note_id}/edit", data={"content": "hacked"})
@@ -402,6 +407,14 @@ class BulkTests(BaseCase):
         self.assertIn(b"Skipped: 1", r.data)
         self.assertIn(b"overlaps an existing slot", r.data)
 
+    def test_two_month_schedule_exceeding_old_500_cap(self):
+        report = bulk.generate_slots(
+            self.fd, self.a_id, self.day, self.day + timedelta(days=60),
+            {0, 1, 2, 3, 4}, time(9, 0), time(17, 0), 30,
+        )
+        self.assertGreater(len(report["created"]), 500)
+        self.assertEqual(len(report["skipped"]), 0)
+
 
 # ----------------------------------------------------------- search / csv
 class SearchAndCsvTests(BaseCase):
@@ -562,7 +575,7 @@ class MessageTests(BaseCase):
 class PageSmokeTests(BaseCase):
     def test_every_page_renders_for_each_role(self):
         appt = self.make_appt(self.a_id, self.t0, status="requested")
-        appts.add_note(self.fd, appt, "hello")
+        appts.add_note(self.pa, appt, "hello")
         for email, paths in [
             ("fd@t.test", ["/", "/dashboard", "/slots", "/slots?archived=1", "/slots/bulk", "/appointments",
                            f"/appointments/{appt}", "/alerts", "/messages"]),
