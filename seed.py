@@ -67,7 +67,7 @@ def make_contact(patient_name):
     if rng.random() < 0.6:
         return f"{rng.choice(['9', '8', '7'])}{rng.randint(100000000, 999999999)}"
     slug = patient_name.lower().replace(" ", ".")
-    return f"{slug}@example.com"
+    return f"{slug}@gmail.com"
 
 
 def weekday_after(n):
