@@ -4,13 +4,14 @@ import io
 from datetime import datetime, timedelta, timezone
 
 import psycopg2.errors
+from psycopg2.extras import Json, execute_values
 from werkzeug.exceptions import BadRequest, Forbidden
 
 import db
-from services.appointments import day_bounds, is_front_desk, visibility_clause, _log_event
+from services.appointments import day_bounds, is_front_desk, visibility_clause
 
 MAX_DAYS = 92
-MAX_SLOTS = 500
+MAX_SLOTS = 2000
 
 
 def generate_slots(actor, provider_id, date_from, date_to, weekdays, start_time, end_time,
@@ -63,20 +64,44 @@ def generate_slots(actor, provider_id, date_from, date_to, weekdays, start_time,
                         (provider_id, candidates[-1][1], candidates[0][0]))
             existing = [(r["start_time"], r["end_time"]) for r in cur.fetchall()]
 
+            to_insert = []
             for a_start, a_end in candidates:
                 if a_end <= now:
                     skipped.append({"start": a_start, "end": a_end, "reason": "already in the past"})
                 elif any(a_start < b_end and a_end > b_start for b_start, b_end in existing):
                     skipped.append({"start": a_start, "end": a_end, "reason": "overlaps an existing slot"})
                 else:
-                    cur.execute("INSERT INTO appointments (provider_id, start_time, end_time) VALUES (%s,%s,%s) "
-                                "RETURNING id", (provider_id, a_start, a_end))
-                    appt_id = cur.fetchone()["id"]
-                    _log_event(cur, appt_id, actor["id"], "slot_created", {
-                        "provider_id": provider_id, "start_time": a_start.isoformat(),
-                        "end_time": a_end.isoformat(), "via": "bulk"})
+                    to_insert.append((provider_id, a_start, a_end))
                     existing.append((a_start, a_end))
-                    created.append({"id": appt_id, "start": a_start, "end": a_end})
+
+            if to_insert:
+                inserted = execute_values(
+                    cur,
+                    "INSERT INTO appointments (provider_id, start_time, end_time) VALUES %s "
+                    "RETURNING id, start_time, end_time",
+                    to_insert,
+                    fetch=True,
+                )
+                event_rows = [
+                    (
+                        r["id"],
+                        actor["id"],
+                        "slot_created",
+                        Json({
+                            "provider_id": provider_id,
+                            "start_time": r["start_time"].isoformat(),
+                            "end_time": r["end_time"].isoformat(),
+                            "via": "bulk",
+                        }),
+                    )
+                    for r in inserted
+                ]
+                execute_values(
+                    cur,
+                    "INSERT INTO appointment_events (appointment_id, actor_id, event_type, metadata) VALUES %s",
+                    event_rows,
+                )
+                created = [{"id": r["id"], "start": r["start_time"], "end": r["end_time"]} for r in inserted]
     except psycopg2.errors.ExclusionViolation:
         raise BadRequest("Someone created an overlapping slot while this was running. Nothing was saved; please try again.")
     return {"created": created, "skipped": skipped}
