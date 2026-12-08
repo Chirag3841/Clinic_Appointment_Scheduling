@@ -101,7 +101,7 @@ clinic-appointment-scheduling/
 │   └── style.css
 │
 ├── tests/
-│   └── test_invariants.py  44 tests (RBAC, state machine, alerts, bulk, search, CSV, messages)
+│   └── test_invariants.py  45 tests (RBAC, state machine, alerts, bulk, search, CSV, messages)
 │
 └── docs/
     ├── architecture.md     moving pieces, request path, what was not built
