@@ -27,10 +27,11 @@ browser --HTTPS, signed session cookie--> app.py (routes) -> services/*.py (ALL 
   * `alerts.py`: 24h / 1h unconfirmed alerts and tiered dismissal.
   * `dashboard.py`: KPIs, breakdowns, 8-week no-show rate.
   * `messages.py`: Clinic Mail, internal messages between staff, optionally linked to an appointment.
-* **db.py**: a small `ThreadedConnectionPool` (1 to 10 connections). Every checkout runs a first statement
-  (`SET search_path`) that doubles as a health check: a connection the database or pooler has silently dropped
-  is discarded (freeing its pool slot) and the checkout is retried once. `transaction()` commits on success and
-  rolls back on any exception.
+  * `messages.py`: Clinic Mail, internal messages between staff, optionally linked to an appointment.
+* *db.py**: a small `ThreadedConnectionPool` (1 to 10 connections). A checkout runs `SET search_path` on a
+  new connection or one idle for more than 30 seconds, doubling as a health check: a connection the database
+  or pooler has silently dropped is discarded (freeing its pool slot) and the checkout is retried once.
+  `transaction()` commits on success and rolls back on any exception.
 * **templates/ and static/style.css**: a sidebar layout for signed-in users and a split-screen layout for the
   login page. Flash messages are a template block, so the login page shows them inside the form panel.
 
@@ -104,8 +105,8 @@ Rejected (400) from checked_in / completed / no_show / cancelled.
 ```
 
 ## Immutable timeline
-`appointment_events` is append-only: no UPDATE/DELETE routes exist, and a database trigger rejects both
-statements. Every change (slot created/edited/archived/restored, status changes, reassignment, care-team
+`appointment_events` is append-only: no UPDATE/DELETE routes exist, and database triggers reject `UPDATE`,
+`DELETE`, and `TRUNCATE`.Every change (slot created/edited/archived/restored, status changes, reassignment, care-team
 changes, notes added/edited, alert dismissed) inserts a row in the *same transaction* as the change, so the
 timeline cannot disagree with the data. Edited notes keep their previous text inside the event.
 Clinic Mail is deliberately not copied into this timeline.
@@ -134,6 +135,6 @@ cookies are HttpOnly, SameSite=Lax, and Secure on Render.
   looking. A scheduler would be needed for reminders or digests.
 * **No patient accounts, sign-up or password reset.** Staff accounts are seeded.
 * **No CSRF tokens and no login rate limiting.** Cookies are `SameSite=Lax`, which blocks most cross-site
-  POSTs. [[Delete this bullet if you add them.]]
+  POSTs.
 * **No multi-clinic or per-user timezones.** One clinic, one timezone.
 * **No real-time updates.** Pages refresh on reload.

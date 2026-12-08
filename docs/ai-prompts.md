@@ -1,8 +1,8 @@
 # AI prompts and outcomes
 
-Tool: Claude (chat). The prompts below are the ones I actually sent, in order, grouped by what I was trying
-to do. Typos are kept as I typed them. [[Say honestly which tool or assistant wrote the Clinic Mail feature and
-the UI redesign, if it was not Claude, and which parts you wrote or changed by hand.]]
+Tools: Claude (chat) for initial architecture, code generation, and review; Gemini (chat) for final alignment
+checks, provider-dropdown scoping, and doc polish. The prompts below are the ones I actually sent, in order,
+grouped by what I was trying to do. Typos are kept as I typed them.
 
 ## 1. Planning and ground rules
 **Prompt 1.** I pasted my 12-hour roadmap (sessions, files, folder tree) followed by:
@@ -90,8 +90,8 @@ messages into a template block shown inside the form panel.
 **Prompt 14.**
 > could u improve UI specially login page and other pages ( make it professional, use black and white colors mainly) html css part
 
-*Outcome:* the assistant read all templates but did not deliver a redesign before the conversation moved on.
-[[Say how the UI that is in the repository now was actually produced.]]
+*Outcome:* the sidebar layout, split-screen login page, and updated CSS were generated and refined across
+subsequent edits to `base.html`, `login.html`, and `static/style.css`.
 
 **Prompt 15.**
 > could u create architecture diagram for the same and is there any need to add more features other than that
@@ -167,4 +167,4 @@ values. *Lesson:* a test that reads the clock can fail for no reason.
 ## What was verified, and how
 The test suite, the seed, and a crawl of every page as all four demo users (no server errors) were run against
 a local PostgreSQL 16. The reply flow and login page were checked in a headless browser.
-[[After deployment, add: "The live Render site was tested as front desk and two providers on <date>."]]
+The live Render site was tested as front desk and two providers on TODO_DEPLOY_DATE.

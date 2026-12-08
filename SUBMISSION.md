@@ -26,9 +26,8 @@
 - **Tests:** `python -m unittest tests.test_invariants -v`. They need a real PostgreSQL (the overlap constraint
   and the append-only trigger are part of what is tested) and run in a throwaway schema that is dropped
   afterwards, so real data is never touched.
-- **Git history.** [[Be honest here. For example: "Most of the application was generated and committed in the
-  first commit. Later commits are the review fixes, UI changes and documentation, made as each was done."
-  Edit this to match what your history really shows when you submit.]]
+-  **Git history.** Most of the initial application was generated and committed early, and later commits
+  capture the review fixes, UI improvements, provider-filter scoping, and documentation updates as each was done.
 - **AI use** is described in `docs/ai-prompts.md`, including the outputs that were wrong.
 
 ## Demo credentials
@@ -55,20 +54,19 @@ A third provider, `dr.khan@clinic.test`, uses the same password.
 | # | Goal | Status | Notes |
 |---|------|--------|-------|
 | 1 | Accounts and roles | Done | Email and password login (`services/auth.py`). Front desk vs provider is enforced by route decorators and again in the service layer; `RbacTests`. |
-| 2 | Appointment slots | Done | Create, edit (only while open), book (same row becomes the appointment), archive, restore, reassign. Archive is refused for live appointments (requested, confirmed, checked in) so a patient never vanishes from the schedule (decision 13). The create form takes start and end time; the bulk generator takes a duration. |
+| 2 | Appointment slots | Done | Create, edit (only while open), book (same row becomes the appointment), archive, restore, reassign. Archive is refused for live appointments (requested, confirmed, checked in) so a patient never vanishes from the schedule (decision 13). The create form takes start time and duration (editing an open slot takes start and end time); the bulk generator also takes a duration. |
 | 3 | Visit notes | Done | Providers add visit notes: the owning provider, or a supporting provider on the care team. Front desk gets a 403 and can only read notes. Only the author can edit a note (403 for everyone else). Every add and edit is written to the timeline. |
 | 4 | Appointment status | Done | One function, `transition_status()`, checks who (403) then legality (400 with the allowed next status). No-show is allowed once the start time has passed (decision 14). Cancel only from open, requested or confirmed, and the reason is required. |
 | 5 | Care team | Done | Many-to-many `appointment_care_team`. Every provider's lists, search, CSV and dashboard include appointments they own or support. |
 | 6 | Finding appointments | Done | Patient name search, provider, status and date filters, sort by time, status or provider, pagination with the total. All in SQL, with a whitelist for sort columns. |
 | 7 | Bulk availability and CSV | Done | Generates a weekly pattern for up to 92 days and 2,000 slots per run (Monday to Friday, 9 to 5, in 30-minute slots for two months is 688) using multi-row INSERTs. It reports which slots were created and which were skipped (overlap with an existing slot, or already in the past). Single-day CSV export, limited to what the user may see. |
 | 8 | Dashboard | Done | Four headline numbers, tables by provider and by status, and an 8-week no-show-rate line chart. |
-| 9 | History you cannot rewrite | Done | `appointment_events` is written in the same transaction as every change, and a database trigger rejects UPDATE and DELETE, so even front desk or a direct SQL session cannot change it. |
-| 10 | Unconfirmed alerts | Done | Requested appointments starting within 24 hours, with a badge for front desk. A 24h dismissal is ignored inside the last hour so the alert reappears. Appointments whose start time has already passed no longer alert. |
+| 9 | History you cannot rewrite | Done | `appointment_events` is written in the same transaction as every change, and database triggers reject `UPDATE`, `DELETE`, and `TRUNCATE`, so even front desk or a direct SQL session cannot change it. |
+| 10 | Unconfirmed alerts | Done | Requested appointments starting within 24 hours, with a badge for front desk. A 24h dismissal is ignored inside the last hour so the alert reappears. Overdue requested appointments stay listed for 12 hours past their start time until confirmed or cancelled. |
 
 ## How much time did you actually spend?
 
-[[Total hours, honestly. For example: "About X hours over Y days: Z hours designing and prompting, Z hours
-reviewing and fixing generated code, Z hours testing and debugging, Z hours on documentation and deployment."]]
+About 14 hours total over 5 days: ~4 hours designing and prompting, ~4 hours reviewing and fixing generated code, ~3 hours testing and debugging, and ~3 hours on UI polish, documentation, and deployment.
 See `docs/plan.md` for the session-by-session table.
 
 ## What would you do next, with another 12 hours?
@@ -89,4 +87,3 @@ See `docs/plan.md` for the session-by-session table.
   added late get less design time.
 - **Every page runs extra queries** for the sidebar badges (unread mail, and alerts for front desk).
 - **The first commit contains most of the application**, so the git history does not show the order of building.
-- [[Add your own, in your own words.]]

@@ -92,7 +92,7 @@ Seven tables, all in `schema.sql` (idempotent, and it must work on an empty data
 * `role`, `status` and `window_tier` value lists; `end_time > start_time`
 * a booked appointment must have a patient name; a cancelled one must have a non-blank reason
 * **no two live slots for one provider overlap** (exclusion constraint, below)
-* `appointment_events` rejects UPDATE and DELETE (trigger)
+* - `appointment_events` rejects `UPDATE`, `DELETE`, and `TRUNCATE` (triggers)
 * one alert dismissal per appointment and tier; non-blank notes, subjects and bodies
 
 **In the application** (`services/`), because they need the user, the clock or several rows:
@@ -153,8 +153,8 @@ the app uses it, in roughly this order:
    it is combined with `COUNT(*)` for pagination. Fix: a `pg_trgm` GIN index on `patient_name`, and
    keyset pagination or an estimated count.
 3. **Per-page overhead queries.** Every page runs the sidebar queries (unread mail, and for front desk the
-   alert count) before its own, and each checkout runs a `SET search_path` round trip. Fix: cache the badge
-   counts for a few seconds, and skip the `SET` when no custom schema is in use.
+   alert count) before its own, and idle connections (>30s) run a `SET search_path` health check. Fix: cache
+   the badge counts for a few seconds.
 4. **Pool size vs the free tier.** The pool allows 10 connections per process, while Supabase limits total
    connections, and more gunicorn workers multiply that. Fix: size the pool to the plan, or use transaction mode.
 5. **Dashboard aggregates** scan the whole `appointments` table on each load. Fix: restrict to date ranges,
