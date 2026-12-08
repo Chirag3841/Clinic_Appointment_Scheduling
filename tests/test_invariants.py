@@ -659,6 +659,13 @@ class ReviewFixTests(BaseCase):
         rep = bulk.generate_slots(self.fd, self.a_id, day, day, {day.weekday()}, time(9, 0), time(10, 0), 30)
         self.assertEqual([x["reason"] for x in rep["skipped"]], ["overlaps a booked appointment"])
 
+    def test_check_in_button_disabled_unless_today(self):
+        future = self.make_appt(self.a_id, datetime.now(UTC) + timedelta(days=3), status="confirmed")
+        today = self.make_appt(self.a_id, datetime.now(UTC) + timedelta(minutes=2), status="confirmed")
+        fd = self.client_as("fd@t.test")
+        self.assertIn(b"only available on the day of the appointment", fd.get(f"/appointments/{future}").data)
+        self.assertNotIn(b"only available on the day of the appointment", fd.get(f"/appointments/{today}").data)
+
 
 if __name__ == "__main__":
     unittest.main()

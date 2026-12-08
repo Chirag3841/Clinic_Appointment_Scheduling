@@ -397,8 +397,9 @@ def list_schedule(actor, include_archived=False, now=None):
         {"since": since, "scope_uid": actor["id"]})
 
 
-def _allowed_actions(actor, appt):
+def _allowed_actions(actor, appt, now=None):
     """What the UI may offer. Purely cosmetic: every action is re-checked by the service functions."""
+    now = now or datetime.now(timezone.utc)
     roles = _roles_of(actor, appt)
     manage = bool(roles)
     fd = FRONT_DESK in roles
@@ -419,6 +420,8 @@ def _allowed_actions(actor, appt):
         "manage_care_team": manage and not archived,
         "add_note": actor["role"] == "provider",
         "transitions": transitions,
+        "check_in_today": (now.astimezone(db.CLINIC_TZ).date()
+                           == appt["start_time"].astimezone(db.CLINIC_TZ).date()),
     }
 
 

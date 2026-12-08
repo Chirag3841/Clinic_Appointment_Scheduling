@@ -56,7 +56,9 @@
       {% else %}
         <form method="post" action="{{ url_for('change_status', appt_id=appt.id) }}" class="inline">
           <input type="hidden" name="status" value="{{ t }}">
-          <button class="btn" type="submit">
+          <button class="btn" type="submit"
+                  {% if t == 'checked_in' and not actions.check_in_today %}disabled
+                  title="Check-in is only available on the day of the appointment"{% endif %}>
             {{ {'confirmed': 'Confirm', 'checked_in': 'Check in', 'completed': 'Mark completed', 'no_show': 'Mark no-show'}[t] }}
           </button>
         </form>
