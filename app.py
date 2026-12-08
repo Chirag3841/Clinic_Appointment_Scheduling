@@ -3,7 +3,7 @@
 Routes only parse input and call the service layer; every rule lives in services/."""
 import os
 import re
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from dotenv import load_dotenv
 from flask import (Flask, Response, flash, g, jsonify, redirect, render_template,
@@ -143,8 +143,10 @@ def slots():
         provider_id = _int(request.form.get("provider_id") or
                            (g.user["id"] if g.user["role"] == "provider" else None), "Provider")
         start = appts.parse_local_datetime(request.form.get("start_time"), "Start time")
-        end = appts.parse_local_datetime(request.form.get("end_time"), "End time")
-        appt_id = appts.create_slot(g.user, provider_id, start, end)
+        duration = _int(request.form.get("duration"), "Duration")
+        if not 5 <= duration <= 240:
+            raise BadRequest("Slot duration must be between 5 and 240 minutes.")
+        appt_id = appts.create_slot(g.user, provider_id, start, start + timedelta(minutes=duration))
         flash("Slot created.", "success")
         return _detail(appt_id)
 

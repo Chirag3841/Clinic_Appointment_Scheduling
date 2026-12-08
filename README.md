@@ -23,7 +23,7 @@ demo data are fresh only at that moment. Re-run `python seed.py` shortly before 
 ```bash
 python -m unittest tests.test_invariants -v
 ```
-37 tests. They run in a throwaway schema (`clinic_test`) of the database in `DATABASE_URL`, created at the
+43 tests. They run in a throwaway schema (`clinic_test`) of the database in `DATABASE_URL`, created at the
 start and dropped at the end. Your real tables are never touched.
 
 ## Deploy (Render + Supabase)

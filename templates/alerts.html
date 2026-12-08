@@ -19,7 +19,7 @@
           <td><strong>{{ a.start_time | localdt }}</strong></td>
           <td>
             <span class="pill {% if mins <= 60 %}pill-no_show{% else %}pill-requested{% endif %}">
-              {% if mins < 60 %}{{ mins }} min{% else %}{{ mins // 60 }} h {{ mins % 60 }} min{% endif %}
+              {% if mins < 0 %}overdue {{ -mins }} min{% elif mins < 60 %}{{ mins }} min{% else %}{{ mins // 60 }} h {{ mins % 60 }} min{% endif %}
             </span>
           </td>
           <td><strong>{{ a.patient_name }}</strong> <span class="muted small">{{ a.patient_contact }}</span></td>

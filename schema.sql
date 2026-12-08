@@ -112,6 +112,11 @@ CREATE TRIGGER appointment_events_immutable
     BEFORE UPDATE OR DELETE ON appointment_events
     FOR EACH ROW EXECUTE FUNCTION forbid_event_mutation();
 
+DROP TRIGGER IF EXISTS appointment_events_no_truncate ON appointment_events;
+CREATE TRIGGER appointment_events_no_truncate
+    BEFORE TRUNCATE ON appointment_events
+    FOR EACH STATEMENT EXECUTE FUNCTION forbid_event_mutation();
+
 -- ----------------------------------------------------- alert_dismissals
 CREATE TABLE IF NOT EXISTS alert_dismissals (
     id             SERIAL PRIMARY KEY,

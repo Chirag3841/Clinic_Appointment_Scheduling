@@ -58,21 +58,23 @@ def generate_slots(actor, provider_id, date_from, date_to, weekdays, start_time,
             cur.execute("SELECT id FROM users WHERE id = %s AND role = 'provider'", (provider_id,))
             if cur.fetchone() is None:
                 raise BadRequest("The selected provider does not exist.")
-            cur.execute("""SELECT start_time, end_time FROM appointments
+            cur.execute("""SELECT start_time, end_time, status FROM appointments
                             WHERE provider_id = %s AND archived_at IS NULL AND status <> 'cancelled'
                               AND start_time < %s AND end_time > %s""",
                         (provider_id, candidates[-1][1], candidates[0][0]))
-            existing = [(r["start_time"], r["end_time"]) for r in cur.fetchall()]
+            existing = [(r["start_time"], r["end_time"], r["status"]) for r in cur.fetchall()]
 
             to_insert = []
             for a_start, a_end in candidates:
                 if a_end <= now:
                     skipped.append({"start": a_start, "end": a_end, "reason": "already in the past"})
-                elif any(a_start < b_end and a_end > b_start for b_start, b_end in existing):
-                    skipped.append({"start": a_start, "end": a_end, "reason": "overlaps an existing slot"})
+                elif clash := next(((s, e, st) for s, e, st in existing if a_start < e and a_end > s), None):
+                    reason = ("overlaps a booked appointment" if clash[2] != "open"
+                              else "overlaps an existing open slot")
+                    skipped.append({"start": a_start, "end": a_end, "reason": reason})
                 else:
                     to_insert.append((provider_id, a_start, a_end))
-                    existing.append((a_start, a_end))
+                    existing.append((a_start, a_end, "open"))
 
             if to_insert:
                 inserted = execute_values(

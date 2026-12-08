@@ -21,7 +21,8 @@ def get_dashboard(actor, now=None):
         SELECT
           COUNT(*) FILTER (WHERE a.start_time >= %(today_start)s AND a.start_time < %(today_end)s
                              AND a.status IN ('requested','confirmed','checked_in','completed','no_show')) AS today,
-          COUNT(*) FILTER (WHERE a.status = 'checked_in') AS checked_in_now,
+          COUNT(*) FILTER (WHERE a.status = 'checked_in' AND a.start_time >= %(today_start)s
+                             AND a.start_time < %(today_end)s) AS checked_in_now,
           COUNT(*) FILTER (WHERE a.status = 'no_show' AND a.start_time >= %(week_start)s
                              AND a.start_time <= %(now)s) AS no_shows_week,
           COUNT(*) FILTER (WHERE a.status = 'confirmed' AND a.start_time > %(now)s) AS upcoming_confirmed

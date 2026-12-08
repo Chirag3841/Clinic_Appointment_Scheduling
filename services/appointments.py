@@ -142,11 +142,13 @@ def _user_name(cur, user_id):
 
 
 # -------------------------------------------------------------------- slots
-def create_slot(actor, provider_id, start, end):
+def create_slot(actor, provider_id, start, end, now=None):
     """Providers may only create slots for themselves; front desk may create for any provider."""
     if not is_front_desk(actor) and provider_id != actor["id"]:
         raise Forbidden("Providers can only create slots for themselves.")
     _check_range(start, end)
+    if end <= (now or datetime.now(timezone.utc)):
+        raise BadRequest("That time is already in the past. Choose a future start time.")
     try:
         with db.transaction() as cur:
             _require_provider(cur, provider_id)
@@ -443,7 +445,9 @@ def get_appointment_detail(actor, appt_id):
 
 
 # ------------------------------------------------------------------ search
-SORT_COLUMNS = {"start_time": "a.start_time", "status": "a.status", "provider": "u.name"}
+STATUS_ORDER_SQL = ("CASE a.status WHEN 'open' THEN 0 WHEN 'requested' THEN 1 WHEN 'confirmed' THEN 2 "
+                    "WHEN 'checked_in' THEN 3 WHEN 'completed' THEN 4 WHEN 'no_show' THEN 5 ELSE 6 END")
+SORT_COLUMNS = {"start_time": "a.start_time", "status": STATUS_ORDER_SQL, "provider": "u.name"}
 
 
 def _escape_like(text):

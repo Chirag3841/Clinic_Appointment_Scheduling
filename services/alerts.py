@@ -1,6 +1,7 @@
 """Unconfirmed-appointment alerts (front desk).
 
 An appointment is alert-worthy when it is still 'requested' and starts within the next 24 hours.
+One that has already started stays listed as overdue for 12 hours, until someone confirms or cancels it.
 Dismissals are stored per tier:
   * more than 1 hour before start -> a '24h' dismissal hides it
   * within 1 hour of start        -> only a '1h' dismissal hides it
@@ -15,7 +16,7 @@ from services.appointments import is_front_desk, _log_event
 
 _ACTIVE_WHERE = """
     a.status = 'requested' AND a.archived_at IS NULL
-    AND a.start_time >= %(now)s AND a.start_time <= %(now)s + interval '24 hours'
+    AND a.start_time >= %(now)s - interval '12 hours' AND a.start_time <= %(now)s + interval '24 hours'
     AND NOT EXISTS (
         SELECT 1 FROM alert_dismissals d
          WHERE d.appointment_id = a.id

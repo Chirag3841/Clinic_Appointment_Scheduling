@@ -52,8 +52,11 @@ class BaseCase(unittest.TestCase):
         app.config["TESTING"] = True
         self.app = app
         with db.transaction() as cur:
+            # Demo/test reset only: the append-only guard is switched off for this transaction and back on below.
+            cur.execute("ALTER TABLE appointment_events DISABLE TRIGGER appointment_events_no_truncate")
             cur.execute("TRUNCATE alert_dismissals, appointment_events, visit_notes, appointment_care_team, "
                         "appointments, users RESTART IDENTITY CASCADE")
+            cur.execute("ALTER TABLE appointment_events ENABLE TRIGGER appointment_events_no_truncate")
             h = hash_password(PASSWORD)
             ids = []
             for email, name, role in [("fd@t.test", "Front Desk", "front_desk"),
@@ -101,7 +104,7 @@ class RbacTests(BaseCase):
     def test_provider_cannot_create_slot_for_another_provider(self):
         c = self.client_as("a@t.test")
         r = c.post("/slots", data={"provider_id": self.b_id,
-                                   "start_time": fmt_local(self.t0), "end_time": fmt_local(self.t0 + timedelta(minutes=30))})
+                                   "start_time": fmt_local(self.t0), "duration": "30"})
         self.assertEqual(r.status_code, 403)
         self.assertIn(b"only create slots for themselves", r.data)
         self.assertEqual(db.fetch_one("SELECT COUNT(*) AS n FROM appointments")["n"], 0)
@@ -109,11 +112,11 @@ class RbacTests(BaseCase):
     def test_provider_can_create_own_slot_and_front_desk_any(self):
         pa = self.client_as("a@t.test")
         r = pa.post("/slots", data={"provider_id": self.a_id, "start_time": fmt_local(self.t0),
-                                    "end_time": fmt_local(self.t0 + timedelta(minutes=30))})
+                                    "duration": "30"})
         self.assertEqual(r.status_code, 302)
         fd = self.client_as("fd@t.test")
         r = fd.post("/slots", data={"provider_id": self.b_id, "start_time": fmt_local(self.t0),
-                                    "end_time": fmt_local(self.t0 + timedelta(minutes=30))})
+                                    "duration": "30"})
         self.assertEqual(r.status_code, 302)
 
     def test_provider_cannot_reassign_but_front_desk_can(self):
@@ -272,7 +275,7 @@ class StateMachineTests(BaseCase):
         fd = self.client_as("fd@t.test")
         first = self.make_appt(self.a_id, self.t0)
         clash = {"provider_id": self.a_id, "start_time": fmt_local(self.t0 + timedelta(minutes=15)),
-                 "end_time": fmt_local(self.t0 + timedelta(minutes=45))}
+                 "duration": "45"}
         r = fd.post("/slots", data=clash)
         self.assertEqual(r.status_code, 400)
         self.assertIn(b"overlaps", r.data)
@@ -380,7 +383,7 @@ class BulkTests(BaseCase):
         created = [r["start"].astimezone(db.CLINIC_TZ).strftime("%H:%M") for r in report["created"]]
         skipped = [(r["start"].astimezone(db.CLINIC_TZ).strftime("%H:%M"), r["reason"]) for r in report["skipped"]]
         self.assertEqual(created, ["09:00", "10:00", "10:30"])
-        self.assertEqual(skipped, [("09:30", "overlaps an existing slot")])
+        self.assertEqual(skipped, [("09:30", "overlaps an existing open slot")])
         self.assertIsNotNone(existing)
         # running it again creates nothing new: everything now collides
         again = bulk.generate_slots(self.fd, self.a_id, self.day, self.day, {self.day.weekday()},
@@ -405,7 +408,7 @@ class BulkTests(BaseCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn(b"Created: 1", r.data)
         self.assertIn(b"Skipped: 1", r.data)
-        self.assertIn(b"overlaps an existing slot", r.data)
+        self.assertIn(b"overlaps an existing open slot", r.data)
 
     def test_two_month_schedule_exceeding_old_500_cap(self):
         report = bulk.generate_slots(
@@ -594,7 +597,8 @@ class PageSmokeTests(BaseCase):
         self.make_appt(self.a_id, now - timedelta(days=1, hours=2), status="no_show")      # Tue 10:00, same week
         self.make_appt(self.a_id, now - timedelta(days=2, hours=2), status="completed")    # Mon 10:00, same week
         self.make_appt(self.a_id, now + timedelta(days=1), status="confirmed")             # Thu: upcoming
-        self.make_appt(self.b_id, now + timedelta(days=2), status="checked_in")
+        self.make_appt(self.b_id, now - timedelta(minutes=30), status="checked_in")   # today: counts
+        self.make_appt(self.b_id, now - timedelta(days=3), status="checked_in")       # stale, earlier day: must NOT count
         from services import dashboard
         d = dashboard.get_dashboard(self.fd, now=now)
         self.assertEqual(d["kpi"]["upcoming_confirmed"], 1)
@@ -609,6 +613,42 @@ class PageSmokeTests(BaseCase):
         self.assertEqual(mine["kpi"]["checked_in_now"], 1)
         self.assertEqual(mine["kpi"]["upcoming_confirmed"], 0)
         self.assertEqual([r["name"] for r in mine["by_provider"]], ["Dr B"])
+
+
+class ReviewFixTests(BaseCase):
+    """Regression tests for the issues found in the external review."""
+
+    def test_single_slot_in_the_past_is_rejected(self):
+        past = datetime.now(UTC) - timedelta(days=1)
+        with self.assertRaises(BadRequest):
+            appts.create_slot(self.fd, self.a_id, past, past + timedelta(minutes=30))
+
+    def test_overdue_requested_appointment_stays_in_alerts(self):
+        start = datetime.now(UTC) - timedelta(minutes=20)
+        appt = self.make_appt(self.a_id, start, status="requested")
+        self.assertIn(appt, [r["id"] for r in alerts.get_active_alerts(self.fd)])
+        self.assertNotIn(appt, [r["id"] for r in alerts.get_active_alerts(
+            self.fd, now=start + timedelta(hours=13))])  # stops after 12h
+
+    def test_status_sort_follows_lifecycle_order(self):
+        base = datetime.now(UTC) + timedelta(days=5)
+        for i, st in enumerate(["completed", "requested", "confirmed", "cancelled"]):
+            self.make_appt(self.a_id, base + timedelta(hours=i), status=st,
+                           reason="test" if st == "cancelled" else None)
+        res = appts.search_appointments(self.fd, sort="status", per_page=50)
+        self.assertEqual([r["status"] for r in res["rows"]], ["requested", "confirmed", "completed", "cancelled"])
+
+    def test_truncate_of_timeline_is_blocked(self):
+        with self.assertRaises(Exception) as ctx:
+            db.execute("TRUNCATE appointment_events")
+        self.assertIn("append-only", str(ctx.exception))
+
+    def test_bulk_distinguishes_booked_from_open_collision(self):
+        day = (datetime.now(db.CLINIC_TZ) + timedelta(days=20)).date()
+        booked_start = datetime.combine(day, time(9, 0), tzinfo=db.CLINIC_TZ)
+        self.make_appt(self.a_id, booked_start, status="confirmed")
+        rep = bulk.generate_slots(self.fd, self.a_id, day, day, {day.weekday()}, time(9, 0), time(10, 0), 30)
+        self.assertEqual([x["reason"] for x in rep["skipped"]], ["overlaps a booked appointment"])
 
 
 if __name__ == "__main__":

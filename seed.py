@@ -119,8 +119,11 @@ def build_events(a, fd_id):
 
 def seed():
     with db.transaction() as cur:
+        # Demo/test reset only: the append-only guard is switched off for this transaction and back on below.
+        cur.execute("ALTER TABLE appointment_events DISABLE TRIGGER appointment_events_no_truncate")
         cur.execute("TRUNCATE alert_dismissals, appointment_events, visit_notes, "
                     "appointment_care_team, appointments, users RESTART IDENTITY CASCADE")
+        cur.execute("ALTER TABLE appointment_events ENABLE TRIGGER appointment_events_no_truncate")
 
         pw_hash = hash_password(DEMO_PASSWORD)
         users = []
