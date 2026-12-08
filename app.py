@@ -200,7 +200,8 @@ def appointments():
         sort=filters["sort"], direction=filters["dir"],
         page=_int(args.get("page", "1"), "Page"), include_archived=bool(filters["archived"]))
     return render_template("appointments.html", result=result, filters=filters,
-                           providers=appts.list_providers(), today=datetime.now(db.CLINIC_TZ).date())
+                           providers=appts.list_visible_providers(g.user),
+                           today=datetime.now(db.CLINIC_TZ).date())
 
 
 @app.route("/appointments/export")

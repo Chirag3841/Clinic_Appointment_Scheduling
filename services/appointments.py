@@ -383,6 +383,23 @@ def list_providers():
     return db.fetch_all("SELECT id, name FROM users WHERE role = 'provider' ORDER BY name")
 
 
+def list_visible_providers(actor):
+    """Front desk sees all providers; a provider only sees owners of appointments they can view."""
+    if is_front_desk(actor):
+        return list_providers()
+    return db.fetch_all(
+        """SELECT DISTINCT u.id, u.name
+             FROM users u
+             JOIN appointments a ON a.provider_id = u.id
+            WHERE u.role = 'provider'
+              AND (a.provider_id = %(uid)s OR EXISTS (
+                    SELECT 1 FROM appointment_care_team ct
+                     WHERE ct.appointment_id = a.id AND ct.provider_id = %(uid)s))
+            ORDER BY u.name""",
+        {"uid": actor["id"]},
+    )
+
+
 def list_schedule(actor, include_archived=False, now=None):
     """Appointments from the start of today (clinic time) onward, in the actor's scope."""
     now = now or datetime.now(timezone.utc)

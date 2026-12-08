@@ -5,7 +5,10 @@
 <div class="page-header">
   <div>
     <h1>Appointments</h1>
-    <p class="muted">Filter, inspect, and export patient appointments across providers.</p>
+    <p class="muted">
+      {% if g.user.role == 'front_desk' %}Filter, inspect, and export patient appointments across providers.
+      {% else %}Filter, inspect, and export your appointments.{% endif %}
+    </p>
   </div>
 </div>
 
@@ -14,12 +17,14 @@
     <label>Patient name
       <input type="search" name="q" value="{{ filters.q }}" placeholder="Search patient…">
     </label>
+    {% if g.user.role == 'front_desk' or providers | length > 1 %}
     <label>Provider
       <select name="provider_id">
         <option value="">All providers</option>
         {% for p in providers %}<option value="{{ p.id }}" {% if filters.provider_id == p.id|string %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
       </select>
     </label>
+    {% endif %}
     <label>Status
       <select name="status">
         <option value="">Any status</option>

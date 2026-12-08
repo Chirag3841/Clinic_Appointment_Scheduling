@@ -129,10 +129,11 @@ def seed():
         users = []
         for email, name, role in USERS:
             cur.execute("INSERT INTO users (email, password_hash, name, role) VALUES (%s,%s,%s,%s) "
-                        "RETURNING id, role", (email, pw_hash, name, role))
+                        "RETURNING id, name, role", (email, pw_hash, name, role))
             users.append(cur.fetchone())
         fd_id = next(u["id"] for u in users if u["role"] == "front_desk")
         provider_ids = [u["id"] for u in users if u["role"] == "provider"]
+        user_names = {u["id"]: u["name"] for u in users}
 
         # ---- plan the appointments in memory (no provider double-booking) ----
         busy = {pid: [] for pid in provider_ids}
@@ -222,7 +223,7 @@ def seed():
                         (a["id"], other, added_at))
             cur.execute("INSERT INTO appointment_events (appointment_id, actor_id, event_type, metadata, created_at) "
                         "VALUES (%s,%s,'care_team_added',%s,%s)",
-                        (a["id"], fd_id, Json({"provider_id": other}), added_at))
+                        (a["id"], fd_id, Json({"provider_id": other, "name": user_names[other]}), added_at))
             for author, text, note_at in [
                 (a["provider_id"], "Patient presented with mild symptoms. Advised rest and fluids; review in 2 weeks.",
                  a["end"] + timedelta(minutes=5)),
