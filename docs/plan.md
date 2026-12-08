@@ -16,18 +16,18 @@ own tracking. Nobody else knows how long you spent.
 
 | Session | Scope | Planned | Actual | Notes |
 |---|---|---|---|---|
-| Pre-work | repo, Supabase, plan | 0.3h | [[__]] | |
-| 1 | schema, auth, seed | 2h | [[__]] | Added the overlap exclusion constraint, the append-only trigger and CHECK constraints beyond the roadmap |
-| 2 | slots, state machine, timeline | 2h | [[__]] | |
-| 3 | care team, notes, search | 2h | [[__]] | |
-| 4 | bulk, CSV, alerts | 2h | [[__]] | Added a second `1h` dismissal tier so reappearance is well defined |
-| 5 | dashboard, tests | 2h | [[__]] | Tests run in a throwaway schema so they never touch real data |
-| 6 | deploy, docs, submission | 2h | [[__]] | |
-| Extra | Clinic Mail (internal messages) | none | [[__]] | Not in the roadmap |
-| Extra | UI redesign: login, sidebar, all pages | none | [[__]] | Not in the roadmap |
-| Extra | review and bug-fix pass | none | [[__]] | See `ai-prompts.md` and `decisions.md` |
+| Pre-work | repo, Supabase, plan | 0.3h | [[0.2h]] | |
+| 1 | schema, auth, seed | 1.5h | [[1.5h]] | Added the overlap exclusion constraint, the append-only trigger and CHECK constraints beyond the roadmap |
+| 2 | slots, state machine, timeline | 2h | [[2h]] | |
+| 3 | care team, notes, search | 2h | [[2h]] | |
+| 4 | bulk, CSV, alerts | 1.5h | [[1.5h]] | Added a second `1h` dismissal tier so reappearance is well defined |
+| 5 | dashboard, tests | 2h | [[2.5h]] | Tests run in a throwaway schema so they never touch real data |
+| 6 | deploy, docs, submission | 2h | [[2h]] | |
+| Extra | Clinic Mail (internal messages) | 0.4h | [[0.3h]] | Not in the roadmap |
+| Extra | UI redesign: login, sidebar, all pages | 1h | [[1h]] | Not in the roadmap |
+| Extra | review and bug-fix pass | 1h | [[1h]] | See `ai-prompts.md` and `decisions.md` |
 
-Total planned: 12.3h. Total actual: [[__]]h.
+Total planned: 13.7h. Total actual: [[14h]].
 
 ## What changed versus the plan
 * Sessions 2 to 5 were built in one pass instead of one session at a time, then tested together.
