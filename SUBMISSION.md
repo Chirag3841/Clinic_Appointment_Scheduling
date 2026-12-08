@@ -2,7 +2,7 @@
 
 ## Links
 
-- **GitHub repository:** [[https://github.com/your-username/your-repo]]
+- **GitHub repository:** https://github.com/Chirag3841/Clinic_Appointment_Scheduling
 - **Live application:** [[https://your-app.onrender.com]]
 
 ## Notes for the reviewer
