@@ -86,7 +86,7 @@ and patient name shown in an inbox).
 | Mark completed | no | yes | no |
 | Reassign provider | yes | no | no |
 | Archive / restore, manage care team | yes | yes | no |
-| Add note | yes | yes | yes |
+| Add note | no | yes | yes |
 | Edit note | author only | author only | author only |
 | Alerts | yes | no | no |
 | Send mail to a colleague | yes | yes | yes |

@@ -157,6 +157,13 @@ For the login fix the assistant gave a "before / after" snippet that included an
 squeezed into half the screen), and the second edit was missed, so errors showed nowhere. *Fix:* the assistant
 reproduced the broken file, confirmed the effect, and gave the complete final file.
 
+### 11. A test that only passed on some weekdays (AI output)
+The dashboard test created appointments "1 day ago" and "2 days ago" and expected them in the same calendar
+week. It passed on the day it was written and failed the next time it ran on a Tuesday, because the two dates
+then fall in different weeks. Found by running the whole suite on deploy day. *Fix:* give `get_dashboard()` a
+fixed `now` (a Wednesday in 2027) so the test never depends on the real date, and assert the exact chart
+values. *Lesson:* a test that reads the clock can fail for no reason.
+
 ## What was verified, and how
 The test suite, the seed, and a crawl of every page as all four demo users (no server errors) were run against
 a local PostgreSQL 16. The reply flow and login page were checked in a headless browser.

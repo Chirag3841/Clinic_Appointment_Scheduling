@@ -588,21 +588,24 @@ class PageSmokeTests(BaseCase):
         self.assertEqual(self.client_as("fd@t.test").get("/appointments/99999").status_code, 404)
 
     def test_dashboard_numbers_and_chart_data(self):
-        now = datetime.now(UTC)
-        self.make_appt(self.a_id, now - timedelta(days=1, hours=1), status="no_show")
-        self.make_appt(self.a_id, now - timedelta(days=2, hours=2), status="completed")
-        self.make_appt(self.a_id, now + timedelta(days=1), status="confirmed")
+        # A fixed clock (Wednesday 10 Mar 2027, noon clinic time) so the result never depends on the weekday
+        # the tests happen to run on. get_dashboard() takes `now` for exactly this reason.
+        now = datetime(2027, 3, 10, 12, 0, tzinfo=db.CLINIC_TZ)
+        self.make_appt(self.a_id, now - timedelta(days=1, hours=2), status="no_show")      # Tue 10:00, same week
+        self.make_appt(self.a_id, now - timedelta(days=2, hours=2), status="completed")    # Mon 10:00, same week
+        self.make_appt(self.a_id, now + timedelta(days=1), status="confirmed")             # Thu: upcoming
         self.make_appt(self.b_id, now + timedelta(days=2), status="checked_in")
         from services import dashboard
-        d = dashboard.get_dashboard(self.fd)
+        d = dashboard.get_dashboard(self.fd, now=now)
         self.assertEqual(d["kpi"]["upcoming_confirmed"], 1)
         self.assertEqual(d["kpi"]["checked_in_now"], 1)
         self.assertEqual(len(d["chart"]["labels"]), 8)
         self.assertEqual(sum(d["chart"]["totals"]), 2)
         self.assertEqual(sum(d["chart"]["no_shows"]), 1)
-        self.assertIn(50.0, d["chart"]["rates"])
+        self.assertEqual(d["chart"]["rates"][-1], 50.0)        # this week: 1 no-show of 2 finished
+        self.assertEqual(d["chart"]["rates"][:-1], [None] * 7)  # earlier weeks had nothing finished
         self.assertEqual({r["status"]: r["count"] for r in d["by_status"]}["confirmed"], 1)
-        mine = dashboard.get_dashboard(self.pb)
+        mine = dashboard.get_dashboard(self.pb, now=now)
         self.assertEqual(mine["kpi"]["checked_in_now"], 1)
         self.assertEqual(mine["kpi"]["upcoming_confirmed"], 0)
         self.assertEqual([r["name"] for r in mine["by_provider"]], ["Dr B"])

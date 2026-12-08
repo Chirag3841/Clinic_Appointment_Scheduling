@@ -56,11 +56,11 @@ A third provider, `dr.khan@clinic.test`, uses the same password.
 |---|------|--------|-------|
 | 1 | Accounts and roles | Done | Email and password login (`services/auth.py`). Front desk vs provider is enforced by route decorators and again in the service layer; `RbacTests`. |
 | 2 | Appointment slots | Done | Create, edit (only while open), book (same row becomes the appointment), archive, restore, reassign. Archive is refused for live appointments (requested, confirmed, checked in) so a patient never vanishes from the schedule (decision 13). The create form takes start and end time; the bulk generator takes a duration. |
-| 3 | Visit notes | Partial | Add and edit work, and only the author can edit (403 for everyone else, front desk included). Gap: front desk can also add a note, while the brief says providers. [[Update after fixing.]] |
+| 3 | Visit notes | Done | Providers add visit notes: the owning provider, or a supporting provider on the care team. Front desk gets a 403 and can only read notes. Only the author can edit a note (403 for everyone else). Every add and edit is written to the timeline. |
 | 4 | Appointment status | Done | One function, `transition_status()`, checks who (403) then legality (400 with the allowed next status). No-show is allowed once the start time has passed (decision 14). Cancel only from open, requested or confirmed, and the reason is required. |
 | 5 | Care team | Done | Many-to-many `appointment_care_team`. Every provider's lists, search, CSV and dashboard include appointments they own or support. |
 | 6 | Finding appointments | Done | Patient name search, provider, status and date filters, sort by time, status or provider, pagination with the total. All in SQL, with a whitelist for sort columns. |
-| 7 | Bulk availability and CSV | Partial | The generator reports created and skipped (collision) slots; the single-day CSV export works. Gap: one run is capped at 500 slots, so a full-day Monday to Friday pattern for two months (688 slots) is refused. [[Update after fixing.]] |
+| 7 | Bulk availability and CSV | Done | Generates a weekly pattern for up to 92 days and 2,000 slots per run (Monday to Friday, 9 to 5, in 30-minute slots for two months is 688) using multi-row INSERTs. It reports which slots were created and which were skipped (overlap with an existing slot, or already in the past). Single-day CSV export, limited to what the user may see. |
 | 8 | Dashboard | Done | Four headline numbers, tables by provider and by status, and an 8-week no-show-rate line chart. |
 | 9 | History you cannot rewrite | Done | `appointment_events` is written in the same transaction as every change, and a database trigger rejects UPDATE and DELETE, so even front desk or a direct SQL session cannot change it. |
 | 10 | Unconfirmed alerts | Done | Requested appointments starting within 24 hours, with a badge for front desk. A 24h dismissal is ignored inside the last hour so the alert reappears. Appointments whose start time has already passed no longer alert. |
@@ -73,8 +73,7 @@ See `docs/plan.md` for the session-by-session table.
 
 ## What would you do next, with another 12 hours?
 
-1. Fix the two known goal gaps: restrict note-adding to providers, and make bulk generation insert in batches
-   and allow a full two-month pattern.
+1. Collapse the bulk generator's result into a scrollable summary: a two-month run lists hundreds of slots.
 2. Add CSRF tokens to every form and rate-limit login attempts.
 3. Show validation errors inline next to the form instead of on a separate error page.
 4. Add a week-grid calendar view of a provider's day, which is how front desks actually think.

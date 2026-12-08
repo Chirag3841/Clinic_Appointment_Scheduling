@@ -145,9 +145,10 @@ Clinic Mail does not write events: message text can mention patients and is kept
 Today's data is tens of appointments; 100x is still small for Postgres, so the first real problems are in how
 the app uses it, in roughly this order:
 
-1. **Bulk slot generation.** It runs one INSERT for the slot and one for its event, per slot, in a single
-   request. Hundreds of slots means hundreds of round trips to a remote database, which can pass the web
-   server's request timeout. Fix: multi-row INSERTs, or a background job.
+1. **Bulk slot generation.** It uses multi-row INSERTs of 100 rows each, so a 700-slot run is about 16
+   statements instead of about 1,400, and round trips no longer grow with every slot. What is left is the
+   per-run limit (2,000 slots) and the time to render a very long result page. Fix at larger scale: run
+   generation as a background job and page the result.
 2. **Patient-name search.** `ILIKE '%term%'` cannot use a B-tree index, so it scans every visible row, and
    it is combined with `COUNT(*)` for pagination. Fix: a `pg_trgm` GIN index on `patient_name`, and
    keyset pagination or an estimated count.

@@ -85,3 +85,17 @@ as the **start** time: once the appointment was due to begin and the patient has
 mark a no-show without waiting for the slot to end. *Alternative:* wait until `end_time`. *Cost:* a patient who
 is only late can be marked as a no-show while the slot is still running; a checked-in status is the guard,
 since no-show is only allowed from `confirmed`.
+
+## 15. REVERSED: front desk could add visit notes, now only providers can
+The first version let anyone who could open an appointment, front desk included, add a visit note. Re-reading
+the brief (the provider's observations, added and edited by the provider who wrote them) showed that visit
+notes are clinical records written by providers. Now `add_note()` returns 403 for front desk; the owning
+provider and supporting providers on the care team can add notes, and the page shows front desk the notes
+read-only. *Cost:* front desk cannot leave a note on a visit; coordination goes through Clinic Mail instead.
+
+## 16. REVERSED: bulk generation inserted one row at a time and refused long patterns
+The first generator ran two INSERTs per slot and capped a run at 500 slots, so the brief's own example (the
+same weekly blocks repeated for two months, for example Monday to Friday 9 to 5 in 30-minute slots = 688 slots)
+was refused. It now uses multi-row INSERTs (100 rows per statement, about 16 statements for that run instead of
+about 1,400) and allows up to 2,000 slots per run. *Cost:* the result page lists every created slot, which gets
+long; a background job would be the next step.
