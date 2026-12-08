@@ -99,3 +99,11 @@ same weekly blocks repeated for two months, for example Monday to Friday 9 to 5 
 was refused. It now uses multi-row INSERTs (100 rows per statement, about 16 statements for that run instead of
 about 1,400) and allows up to 2,000 slots per run. *Cost:* the result page lists every created slot, which gets
 long; a background job would be the next step.
+
+## 17. Check-in is only allowed on the day of the appointment
+The brief puts no time rule on check-in, but a patient can only be checked in once they have arrived, and check-in
+locks the appointment (no cancel, no no-show). I allow it on the appointment's calendar day in the clinic timezone,
+not inside the exact slot window, because patients often arrive early or late. Completing a visit has no time rule,
+so a visit that runs past its slot can still be completed. *Alternative:* no rule (what I had first), or only inside
+the slot window. *Cost:* a patient cannot be pre-checked-in the day before; a check-in typed in wrongly earlier the
+same day is still possible.

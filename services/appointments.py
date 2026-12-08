@@ -302,6 +302,9 @@ def transition_status(actor, appt_id, new_status, reason=None, now=None):
                              f"From '{current}' the allowed next status is: {nxt}.")
         if new_status == "no_show" and now < appt["start_time"]:
             raise BadRequest("Cannot mark a no-show before the appointment's start time.")
+        if new_status == "checked_in" and (now.astimezone(db.CLINIC_TZ).date()
+                                           != appt["start_time"].astimezone(db.CLINIC_TZ).date()):
+            raise BadRequest("Check-in is only allowed on the day of the appointment.")
         cur.execute("UPDATE appointments SET status = %s WHERE id = %s", (new_status, appt_id))
         _log_event(cur, appt_id, actor["id"], "status_changed", {"from": current, "to": new_status})
 

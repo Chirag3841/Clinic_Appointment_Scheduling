@@ -233,7 +233,7 @@ class StateMachineTests(BaseCase):
 
     def test_full_happy_path_logs_every_step(self):
         fd, pa = self.client_as("fd@t.test"), self.client_as("a@t.test")
-        appt = self.make_appt(self.a_id, self.t0)
+        appt = self.make_appt(self.a_id, datetime.now(UTC) + timedelta(minutes=2))  # still bookable, and today, so check-in is allowed
         r = fd.post(f"/appointments/{appt}/book", data={"patient_name": "Pat", "patient_contact": "555"})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.post_status(fd, appt, "confirmed").status_code, 302)
@@ -617,6 +617,15 @@ class PageSmokeTests(BaseCase):
 
 class ReviewFixTests(BaseCase):
     """Regression tests for the issues found in the external review."""
+
+    def test_check_in_only_on_the_day_of_the_appointment(self):
+        now = datetime.now(UTC)
+        future = self.make_appt(self.a_id, now + timedelta(days=3), status="confirmed")
+        with self.assertRaises(BadRequest) as ctx:
+            appts.transition_status(self.fd, future, "checked_in", now=now)
+        self.assertIn("day of the appointment", str(ctx.exception))
+        appts.transition_status(self.fd, future, "checked_in", now=now + timedelta(days=3))  # on the day: fine
+        self.assertEqual(self.status_of(future), "checked_in")
 
     def test_single_slot_in_the_past_is_rejected(self):
         past = datetime.now(UTC) - timedelta(days=1)
