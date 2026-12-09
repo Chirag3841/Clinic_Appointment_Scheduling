@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from psycopg2.extras import Json
 
 import db
+from services.appointments import CLINIC_CLOSE, CLINIC_OPEN
 from services.auth import hash_password
 
 DEMO_PASSWORD = "Clinic#2026"
@@ -56,6 +57,22 @@ rng = random.Random(42)  # deterministic demo data
 
 def round5(dt):
     return dt.replace(minute=dt.minute - dt.minute % 5)
+
+
+def fit_to_hours(start, minutes=30):
+    """Keep a demo slot inside clinic hours (a slot must start and end between CLINIC_OPEN and CLINIC_CLOSE).
+
+    Rows that are relative to "now" (e.g. NOW minus 4 hours) can land at 08:45 or 21:10. Move such a row to the
+    nearest legal start WITHOUT changing whether it is in the past or in the future: a past row moves earlier
+    (to the last slot of the day, or of the day before), a future row moves later (to opening time)."""
+    loc = start.astimezone(db.CLINIC_TZ)
+    open_dt = datetime.combine(loc.date(), CLINIC_OPEN, tzinfo=db.CLINIC_TZ)
+    last_start = datetime.combine(loc.date(), CLINIC_CLOSE, tzinfo=db.CLINIC_TZ) - timedelta(minutes=minutes)
+    if open_dt <= loc <= last_start:
+        return start
+    if start < NOW:
+        return last_start if loc > last_start else last_start - timedelta(days=1)
+    return open_dt if loc < open_dt else open_dt + timedelta(days=1)
 
 
 def at(day, hour, minute=0):
@@ -135,6 +152,7 @@ def seed():
         appts = []
 
         def add(start, preferred, status, minutes=30, reason=None, archived=False, dismissed=False):
+            start = fit_to_hours(start, minutes)
             end = start + timedelta(minutes=minutes)
             for pid in [preferred] + [p for p in provider_ids if p != preferred]:
                 if all(end <= s or start >= e for s, e in busy[pid]):
@@ -234,6 +252,11 @@ def seed():
     for a in appts:
         counts[a["status"]] = counts.get(a["status"], 0) + 1
     print(f"Seeded {len(USERS)} users and {len(appts)} appointments: {counts}")
+    local_now = NOW.astimezone(db.CLINIC_TZ).time()
+    if not (CLINIC_OPEN <= local_now <= CLINIC_CLOSE):
+        print(f"\nNote: it is {local_now:%I:%M %p} and the clinic is open {CLINIC_OPEN:%I:%M %p} to {CLINIC_CLOSE:%I:%M %p}. "
+              "Rows around 'now' were moved into opening hours, so the alert demo is weaker; "
+              "re-run the seed during opening hours for the best demo.")
     print(f"\nDemo password for every account: {DEMO_PASSWORD}")
     for email, name, role in USERS:
         print(f"  {role:<10} {email:<24} {name}")
