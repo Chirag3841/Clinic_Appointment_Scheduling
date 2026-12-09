@@ -9,7 +9,7 @@
 
   --text-primary: #0f293a;
   --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-muted: #4b5563;
 
   --primary: #0d9488;
   --primary-hover: #0f766e;
@@ -366,6 +366,13 @@ button:hover, .btn:hover {
   text-decoration: none;
 }
 button:active, .btn:active { transform: translateY(0); }
+button:disabled, .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
 
 .btn-secondary {
   background: #ffffff; color: var(--text-primary); border-color: #cbd5e1;

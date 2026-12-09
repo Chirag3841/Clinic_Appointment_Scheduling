@@ -402,8 +402,6 @@ def edit_note(actor, note_id, content):
         _log_event(cur, note["appointment_id"], actor["id"], "note_edited",
                    {"note_id": note_id, "previous_content": note["content"]})
     return note["appointment_id"]
-
-
 # ----------------------------------------------------------------- reading
 def list_providers():
     return db.fetch_all("SELECT id, name FROM users WHERE role = 'provider' ORDER BY name")

@@ -143,7 +143,7 @@ python app.py                      # http://127.0.0.1:5000
 | `DATABASE_URL` | PostgreSQL connection string (Supabase **Session pooler** URL; URL-encode special characters in the password) |
 | `SECRET_KEY` | long random string used to sign sessions |
 | `CLINIC_TZ` | clinic timezone, for example `Asia/Kolkata` |
-| `CLINIC_OPEN` / `CLINIC_CLOSE` | optional opening hours, default `10:00` and `20:00`; slots outside them are rejected. The clinic is open all 7 days |
+| `CLINIC_OPEN` / `CLINIC_CLOSE` | optional opening hours, default `10:00 am` and `08:00 pm`; slots outside them are rejected. The clinic is open all 7 days |
 | `DB_SSLMODE` | optional, set to `disable` for a local PostgreSQL without SSL |
 
 Never commit `.env`; it is listed in `.gitignore`.
