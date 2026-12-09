@@ -3,7 +3,7 @@
 ## Links
 
 - **GitHub repository:** https://github.com/Chirag3841/Clinic_Appointment_Scheduling
-- **Live application:** [[https://your-app.onrender.com]]
+-  **Live application:** https://dentalsmile-clinic-appointment-scheduling.onrender.com
 
 ## Notes for the reviewer
 
