@@ -71,13 +71,8 @@ def make_contact(patient_name):
 
 
 def weekday_after(n):
-    """The date of the n-th weekday after today."""
-    d = TODAY
-    while n > 0:
-        d += timedelta(days=1)
-        if d.weekday() < 5:
-            n -= 1
-    return d
+    """The date n days after today (the clinic is open all 7 days)."""
+    return TODAY + timedelta(days=n)
 
 
 def when(a, state):
@@ -154,7 +149,7 @@ def seed():
                     })
                     return
 
-        # Past 8 weeks (weekdays only). A fixed status pattern per 7-day window, most recent first, so the
+        # Past 8 weeks (all 7 days; the clinic is open 10:00-20:00). A fixed status pattern per 7-day window, most recent first, so the
         # no-show chart has a believable shape (the chart uses calendar weeks, so exact bars shift a little).
         week_patterns = [
             ["no_show", "completed", "completed"],
@@ -168,12 +163,11 @@ def seed():
         ]
         for week, pattern in enumerate(week_patterns):
             days = [TODAY - timedelta(days=d) for d in range(7 * week + 1, 7 * week + 8)]
-            days = [d for d in days if d.weekday() < 5]
             chosen = rng.sample(days, len(pattern))
-            if week == 0:  # put the first (a no-show) on the most recent weekday: it lands in "this week"
+            if week == 0:  # put the first (a no-show) on the most recent day: it lands in "this week"
                 chosen.sort(reverse=True)
             for day, status in zip(chosen, pattern):
-                start = at(day, rng.choice([9, 10, 11, 14, 15, 16]), rng.choice([0, 30]))
+                start = at(day, rng.choice([10, 11, 12, 14, 15, 16, 18, 19]), rng.choice([0, 30]))
                 add(start, rng.choice(provider_ids), status,
                     reason=rng.choice(CANCEL_REASONS) if status == "cancelled" else None)
 
@@ -192,8 +186,8 @@ def seed():
         add(at(weekday_after(1), 10, 0), provider_ids[0], "open")
         add(at(weekday_after(2), 11, 0), provider_ids[1], "open")
         add(at(weekday_after(3), 14, 0), provider_ids[2], "open")
-        add(at(weekday_after(4), 9, 0), provider_ids[0], "open", archived=True)
-        add(at(weekday_after(2), 9, 30), provider_ids[1], "confirmed")
+        add(at(weekday_after(4), 10, 0), provider_ids[0], "open", archived=True)
+        add(at(weekday_after(2), 12, 30), provider_ids[1], "confirmed")
         add(at(weekday_after(3), 15, 0), provider_ids[0], "confirmed")
         add(at(weekday_after(5), 10, 30), provider_ids[2], "confirmed")
 
