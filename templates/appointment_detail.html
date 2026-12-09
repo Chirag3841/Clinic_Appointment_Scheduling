@@ -31,7 +31,7 @@
 
   {% if actions.book %}
   <form method="post" action="{{ url_for('book_slot', appt_id=appt.id) }}" class="grid-form">
-    <label>Patient name <input name="patient_name" placeholder="Full name" required></label>
+    <label>Patient name <input type="text" name="patient_name" placeholder="Full name" required></label>
     <label>Phone (10 digits)
       <input type="tel" name="patient_phone" maxlength="10" pattern="[0-9]{10}" inputmode="numeric"
              placeholder="9876543210" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10)">
@@ -50,7 +50,7 @@
       {% if t == 'cancelled' %}
         <form method="post" action="{{ url_for('change_status', appt_id=appt.id) }}" class="inline-form">
           <input type="hidden" name="status" value="cancelled">
-          <input name="reason" placeholder="Cancellation reason" required>
+          <input type="text" name="reason" placeholder="Cancellation reason" required>
           <button class="btn btn-danger" type="submit">Cancel appointment</button>
         </form>
       {% else %}

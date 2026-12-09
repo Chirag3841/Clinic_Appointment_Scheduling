@@ -110,3 +110,14 @@ not inside the exact slot window, because patients often arrive early or late. C
 so a visit that runs past its slot can still be completed. *Alternative:* no rule (what I had first), or only inside
 the slot window. *Cost:* a patient cannot be pre-checked-in the day before; a check-in typed in wrongly earlier the
 same day is still possible.
+
+## 18. The clinic is open 10:00 to 20:00, all 7 days, and the server enforces it
+A real clinic is not open 24 hours, so a slot at 07:24 made no sense but was accepted. `create_slot`, `edit_slot` and
+the bulk generator now reject a slot that does not start and end on one clinic-local day between `CLINIC_OPEN`
+(default 10:00) and `CLINIC_CLOSE` (default 20:00), with a 400 that states the hours. There is no day-of-week
+rule: Saturday and Sunday are normal working days, and the bulk form ticks all seven by default. The hours are
+read from the environment, so a different clinic only changes `.env`. *Alternative:* only default the form
+values. *Why not:* a form default is not a rule, and the brief says rules live on the server. *Cost:* one set of hours
+for every provider and day; per-provider or per-weekday hours would need a table. The seed script writes rows
+directly, so it respects the hours by choosing its own times; the few "around now" demo rows are relative to the
+moment it runs and can fall outside them at night.

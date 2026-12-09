@@ -45,7 +45,9 @@ def _inject_globals():
         unread_msgs = messages.count_unread(g.user["id"])
         if g.user["role"] == "front_desk":
             count = alerts.count_active_alerts(g.user)
-    return {"alert_count": count, "unread_msg_count": unread_msgs, "STATUSES": appts.STATUSES}
+    return {"alert_count": count, "unread_msg_count": unread_msgs, "STATUSES": appts.STATUSES,
+            "CLINIC_OPEN": appts.CLINIC_OPEN.strftime("%H:%M"), "CLINIC_CLOSE": appts.CLINIC_CLOSE.strftime("%H:%M"),
+            "CLINIC_HOURS_TEXT": appts.hours_text()}
 
 
 @app.template_filter("localdt")

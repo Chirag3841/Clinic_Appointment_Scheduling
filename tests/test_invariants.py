@@ -68,8 +68,10 @@ class BaseCase(unittest.TestCase):
         self.fd = {"id": self.fd_id, "role": "front_desk"}
         self.pa = {"id": self.a_id, "role": "provider"}
         self.pb = {"id": self.b_id, "role": "provider"}
-        # A base time far enough ahead that nothing here is ever "in the past".
-        self.t0 = (datetime.now(UTC) + timedelta(days=10)).replace(minute=0, second=0, microsecond=0)
+        # A base time far enough ahead that nothing here is ever "in the past", and always inside clinic
+        # hours (11:00 clinic time), so slots created through the service layer pass the opening-hours rule.
+        base_day = (datetime.now(db.CLINIC_TZ) + timedelta(days=10)).date()
+        self.t0 = datetime.combine(base_day, time(11, 0), tzinfo=db.CLINIC_TZ)
 
     # ---- helpers
     def client_as(self, email):
@@ -374,37 +376,37 @@ class BulkTests(BaseCase):
         return datetime.combine(self.day, time(hh, mm), tzinfo=db.CLINIC_TZ)
 
     def test_skips_colliding_slots_and_reports_both(self):
-        existing = self.make_appt(self.a_id, self.local(9, 30))                 # blocks 09:30
-        self.make_appt(self.a_id, self.local(10, 0), status="cancelled", reason="x")  # cancelled: no block
-        archived = self.make_appt(self.a_id, self.local(10, 30))
+        existing = self.make_appt(self.a_id, self.local(10, 30))                # blocks 10:30
+        self.make_appt(self.a_id, self.local(11, 0), status="cancelled", reason="x")  # cancelled: no block
+        archived = self.make_appt(self.a_id, self.local(11, 30))
         appts.archive_slot(self.fd, archived)                                    # archived: no block
         report = bulk.generate_slots(self.fd, self.a_id, self.day, self.day, {self.day.weekday()},
-                                     time(9, 0), time(11, 0), 30)
+                                     time(10, 0), time(12, 0), 30)
         created = [r["start"].astimezone(db.CLINIC_TZ).strftime("%H:%M") for r in report["created"]]
         skipped = [(r["start"].astimezone(db.CLINIC_TZ).strftime("%H:%M"), r["reason"]) for r in report["skipped"]]
-        self.assertEqual(created, ["09:00", "10:00", "10:30"])
-        self.assertEqual(skipped, [("09:30", "overlaps an existing open slot")])
+        self.assertEqual(created, ["10:00", "11:00", "11:30"])
+        self.assertEqual(skipped, [("10:30", "overlaps an existing open slot")])
         self.assertIsNotNone(existing)
         # running it again creates nothing new: everything now collides
         again = bulk.generate_slots(self.fd, self.a_id, self.day, self.day, {self.day.weekday()},
-                                    time(9, 0), time(11, 0), 30)
+                                    time(10, 0), time(12, 0), 30)
         self.assertEqual((len(again["created"]), len(again["skipped"])), (0, 4))
 
     def test_bulk_rbac_and_validation(self):
-        args = (self.day, self.day, {self.day.weekday()}, time(9, 0), time(10, 0), 30)
+        args = (self.day, self.day, {self.day.weekday()}, time(10, 0), time(11, 0), 30)
         with self.assertRaises(Forbidden):
             bulk.generate_slots(self.pa, self.b_id, *args)
         self.assertEqual(len(bulk.generate_slots(self.pa, self.a_id, *args)["created"]), 2)
         with self.assertRaises(BadRequest):
-            bulk.generate_slots(self.fd, self.a_id, self.day, self.day - timedelta(days=1), {0}, time(9), time(10), 30)
+            bulk.generate_slots(self.fd, self.a_id, self.day, self.day - timedelta(days=1), {0}, time(10), time(11), 30)
         with self.assertRaises(BadRequest):
-            bulk.generate_slots(self.fd, self.a_id, self.day, self.day, set(), time(9), time(10), 30)
+            bulk.generate_slots(self.fd, self.a_id, self.day, self.day, set(), time(10), time(11), 30)
 
     def test_bulk_page_reports_created_and_skipped(self):
-        self.make_appt(self.a_id, self.local(9, 0))
+        self.make_appt(self.a_id, self.local(10, 0))
         r = self.client_as("fd@t.test").post("/slots/bulk", data={
             "provider_id": self.a_id, "date_from": self.day.isoformat(), "date_to": self.day.isoformat(),
-            "weekdays": [str(self.day.weekday())], "start_time": "09:00", "end_time": "10:00", "duration": "30"})
+            "weekdays": [str(self.day.weekday())], "start_time": "10:00", "end_time": "11:00", "duration": "30"})
         self.assertEqual(r.status_code, 200)
         self.assertIn(b"Created: 1", r.data)
         self.assertIn(b"Skipped: 1", r.data)
@@ -413,7 +415,7 @@ class BulkTests(BaseCase):
     def test_two_month_schedule_exceeding_old_500_cap(self):
         report = bulk.generate_slots(
             self.fd, self.a_id, self.day, self.day + timedelta(days=60),
-            {0, 1, 2, 3, 4}, time(9, 0), time(17, 0), 30,
+            {0, 1, 2, 3, 4}, time(10, 0), time(18, 0), 30,
         )
         self.assertGreater(len(report["created"]), 500)
         self.assertEqual(len(report["skipped"]), 0)
@@ -654,9 +656,9 @@ class ReviewFixTests(BaseCase):
 
     def test_bulk_distinguishes_booked_from_open_collision(self):
         day = (datetime.now(db.CLINIC_TZ) + timedelta(days=20)).date()
-        booked_start = datetime.combine(day, time(9, 0), tzinfo=db.CLINIC_TZ)
+        booked_start = datetime.combine(day, time(10, 0), tzinfo=db.CLINIC_TZ)
         self.make_appt(self.a_id, booked_start, status="confirmed")
-        rep = bulk.generate_slots(self.fd, self.a_id, day, day, {day.weekday()}, time(9, 0), time(10, 0), 30)
+        rep = bulk.generate_slots(self.fd, self.a_id, day, day, {day.weekday()}, time(10, 0), time(11, 0), 30)
         self.assertEqual([x["reason"] for x in rep["skipped"]], ["overlaps a booked appointment"])
 
     def test_check_in_button_disabled_unless_today(self):
@@ -665,6 +667,65 @@ class ReviewFixTests(BaseCase):
         fd = self.client_as("fd@t.test")
         self.assertIn(b"only available on the day of the appointment", fd.get(f"/appointments/{future}").data)
         self.assertNotIn(b"only available on the day of the appointment", fd.get(f"/appointments/{today}").data)
+
+
+class ClinicHoursTests(BaseCase):
+    """The clinic is open 10:00-20:00, all 7 days: nothing may be scheduled outside those hours."""
+
+    def setUp(self):
+        super().setUp()
+        self.day = (datetime.now(db.CLINIC_TZ) + timedelta(days=14)).date()   # may be a Saturday or Sunday: fine
+
+    def at(self, hh, mm=0):
+        return datetime.combine(self.day, time(hh, mm), tzinfo=db.CLINIC_TZ)
+
+    def test_slot_before_opening_or_after_closing_is_rejected(self):
+        for start, minutes in [(self.at(7, 24), 30), (self.at(9, 45), 30), (self.at(19, 45), 30), (self.at(21, 0), 30)]:
+            with self.assertRaises(BadRequest, msg=str(start)) as ctx:
+                appts.create_slot(self.fd, self.a_id, start, start + timedelta(minutes=minutes))
+            self.assertIn("clinic is open", ctx.exception.description)
+        self.assertEqual(db.fetch_one("SELECT COUNT(*) AS n FROM appointments")["n"], 0)
+
+    def test_slot_spanning_midnight_is_rejected(self):
+        with self.assertRaises(BadRequest):
+            appts.create_slot(self.fd, self.a_id, self.at(19, 0), self.at(19, 0) + timedelta(hours=15))
+
+    def test_first_and_last_slot_of_the_day_are_allowed(self):
+        appts.create_slot(self.fd, self.a_id, self.at(10, 0), self.at(10, 30))
+        appts.create_slot(self.fd, self.a_id, self.at(19, 30), self.at(20, 0))   # ends exactly at closing
+
+    def test_weekend_slots_are_allowed(self):
+        saturday = self.day + timedelta(days=(5 - self.day.weekday()) % 7)
+        start = datetime.combine(saturday, time(12, 0), tzinfo=db.CLINIC_TZ)
+        appts.create_slot(self.fd, self.a_id, start, start + timedelta(minutes=30))
+        sunday = saturday + timedelta(days=1)
+        start = datetime.combine(sunday, time(12, 0), tzinfo=db.CLINIC_TZ)
+        appts.create_slot(self.fd, self.a_id, start, start + timedelta(minutes=30))
+
+    def test_the_form_route_shows_the_reason(self):
+        r = self.client_as("fd@t.test").post("/slots", data={
+            "provider_id": self.a_id, "start_time": fmt_local(self.at(7, 24)), "duration": "30"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn(b"The clinic is open", r.data)
+
+    def test_editing_a_slot_to_outside_hours_is_rejected(self):
+        appt = self.make_appt(self.a_id, self.at(11, 0))
+        with self.assertRaises(BadRequest):
+            appts.edit_slot(self.fd, appt, self.at(6, 0), self.at(6, 30))
+        appts.edit_slot(self.fd, appt, self.at(12, 0), self.at(12, 30))   # inside hours still works
+
+    def test_bulk_outside_hours_is_rejected_and_a_full_day_fits(self):
+        with self.assertRaises(BadRequest):
+            bulk.generate_slots(self.fd, self.a_id, self.day, self.day, {self.day.weekday()}, time(9, 0), time(12, 0), 30)
+        with self.assertRaises(BadRequest):
+            bulk.generate_slots(self.fd, self.a_id, self.day, self.day, {self.day.weekday()}, time(18, 0), time(21, 0), 30)
+        rep = bulk.generate_slots(self.fd, self.a_id, self.day, self.day, {self.day.weekday()}, time(10, 0), time(20, 0), 30)
+        self.assertEqual(len(rep["created"]), 20)
+
+    def test_bulk_all_seven_days(self):
+        rep = bulk.generate_slots(self.fd, self.a_id, self.day, self.day + timedelta(days=6), set(range(7)),
+                                  time(10, 0), time(11, 0), 30)
+        self.assertEqual(len(rep["created"]), 14)   # 2 slots on each of 7 days
 
 
 class RegressionTests(BaseCase):

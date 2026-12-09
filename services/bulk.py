@@ -8,7 +8,8 @@ from psycopg2.extras import Json, execute_values
 from werkzeug.exceptions import BadRequest, Forbidden
 
 import db
-from services.appointments import day_bounds, is_front_desk, visibility_clause
+from services.appointments import (CLINIC_CLOSE, CLINIC_OPEN, day_bounds, hours_text, is_front_desk,
+                                   visibility_clause)
 
 MAX_DAYS = 92
 MAX_SLOTS = 2000
@@ -35,6 +36,8 @@ def generate_slots(actor, provider_id, date_from, date_to, weekdays, start_time,
         raise BadRequest("Slot duration must be between 5 and 240 minutes.")
     if end_time <= start_time:
         raise BadRequest("The daily end time must be after the daily start time.")
+    if start_time < CLINIC_OPEN or end_time > CLINIC_CLOSE:
+        raise BadRequest(f"The clinic is open {hours_text()}. Choose daily start and end times inside those hours.")
 
     step = timedelta(minutes=duration_minutes)
     candidates = []

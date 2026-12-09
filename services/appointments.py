@@ -7,7 +7,8 @@ so the timeline can never disagree with the data.
 
 `actor` is the logged-in user dict: {"id": ..., "role": "front_desk" | "provider", ...}.
 """
-from datetime import date, datetime, timedelta, timezone
+import os
+from datetime import date, datetime, time, timedelta, timezone
 
 import psycopg2.errors
 from psycopg2.extras import Json
@@ -19,6 +20,29 @@ STATUSES = ["open", "requested", "confirmed", "checked_in", "completed", "no_sho
 OVERLAP_MESSAGE = "This time overlaps another active slot for the same provider."
 
 FRONT_DESK, OWNER = "front_desk", "owner"
+
+
+def _clock(value, default):
+    """Parse 'HH:MM' from an environment variable (falls back to `default` when unset)."""
+    hh, mm = (value or default).strip().split(":")
+    return time(int(hh), int(mm))
+
+
+# Opening hours: every slot must start and end inside them (the clinic is open all 7 days).
+# Override with CLINIC_OPEN / CLINIC_CLOSE in .env, e.g. 09:00 and 17:00.
+CLINIC_OPEN = _clock(os.getenv("CLINIC_OPEN"), "10:00")
+CLINIC_CLOSE = _clock(os.getenv("CLINIC_CLOSE"), "20:00")
+
+
+def hours_text():
+    return f"{CLINIC_OPEN.strftime('%I:%M %p')} to {CLINIC_CLOSE.strftime('%I:%M %p')}"
+
+
+def check_clinic_hours(start, end):
+    """A slot must fall on ONE clinic-local day, starting at/after opening and ending at/before closing."""
+    s, e = start.astimezone(db.CLINIC_TZ), end.astimezone(db.CLINIC_TZ)
+    if s.date() != e.date() or s.time() < CLINIC_OPEN or e.time() > CLINIC_CLOSE:
+        raise BadRequest(f"The clinic is open {hours_text()}. Choose a slot that starts and ends inside those hours.")
 
 # Legal forward moves (cancel is handled separately). open -> requested happens only via book_slot().
 TRANSITIONS = {
@@ -149,6 +173,7 @@ def create_slot(actor, provider_id, start, end, now=None):
     _check_range(start, end)
     if end <= (now or datetime.now(timezone.utc)):
         raise BadRequest("That time is already in the past. Choose a future start time.")
+    check_clinic_hours(start, end)
     try:
         with db.transaction() as cur:
             _require_provider(cur, provider_id)
@@ -165,6 +190,7 @@ def create_slot(actor, provider_id, start, end, now=None):
 def edit_slot(actor, appt_id, start, end):
     """Change the time of a slot. Only allowed while it is still 'open'."""
     _check_range(start, end)
+    check_clinic_hours(start, end)
     try:
         with db.transaction() as cur:
             appt = _get_locked(cur, appt_id)
