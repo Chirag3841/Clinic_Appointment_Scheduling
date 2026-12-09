@@ -52,7 +52,10 @@ The first `db.py` opened a new connection for every call. Each one pays a TLS ha
 pooler, so a page with several queries was slow. It now uses a pool (1 to 10 connections). The first version
 of the pool had a flaw: when a pooled connection had been dropped, the first request failed and the slot was
 never returned, so repeated drops would eventually exhaust the pool. The checkout now discards a dead
-connection and retries once. *Cost:* one extra round trip (`SET search_path`) per checkout.
+connection and retries once. `SET search_path` runs only on a new connection, on one idle for more than
+30 seconds, or when `DB_SCHEMA` has changed, and plain reads run in autocommit, so a busy connection pays one
+round trip per query instead of about six. *Cost:* a connection that dies inside the 30-second window
+is only noticed on its next query; the retry covers new checkouts, not a query already in flight.
 
 ## 10. REVERSED: Clinic Mail showed every appointment to everyone, now it follows visibility
 The first Clinic Mail version offered the 40 most recent appointments, with patient names, to every user, let

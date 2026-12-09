@@ -27,9 +27,8 @@ browser --HTTPS, signed session cookie--> app.py (routes) -> services/*.py (ALL 
   * `alerts.py`: 24h / 1h unconfirmed alerts and tiered dismissal.
   * `dashboard.py`: KPIs, breakdowns, 8-week no-show rate.
   * `messages.py`: Clinic Mail, internal messages between staff, optionally linked to an appointment.
-  * `messages.py`: Clinic Mail, internal messages between staff, optionally linked to an appointment.
-* *db.py**: a small `ThreadedConnectionPool` (1 to 10 connections). A checkout runs `SET search_path` on a
-  new connection or one idle for more than 30 seconds, doubling as a health check: a connection the database
+* **db.py**: a small `ThreadedConnectionPool` (1 to 10 connections). A checkout runs `SET search_path` on a
+  new connection, one idle for more than 30 seconds, or one whose schema no longer matches `DB_SCHEMA`, doubling as a health check: a connection the database
   or pooler has silently dropped is discarded (freeing its pool slot) and the checkout is retried once.
   `transaction()` commits on success and rolls back on any exception.
 * **templates/ and static/style.css**: a sidebar layout for signed-in users and a split-screen layout for the
@@ -45,8 +44,8 @@ This is one representative action, end to end.
    the session and loads the user into `g.user`.
 4. **Route.** `change_status()` is wrapped by `@auth.login_required`; with no user it redirects to the login page.
    Otherwise it calls `appointments.transition_status(g.user, 42, "confirmed", reason=...)`.
-5. **Transaction opens.** `db.transaction()` checks a connection out of the pool (the health check runs) and starts
-   a transaction.
+5. **Transaction opens.** `db.transaction()` checks a connection out of the pool (a health check runs only if the
+   connection is new or has been idle for more than 30 seconds) and starts a transaction.
 6. **Lock.** `SELECT ... FROM appointments WHERE id = 42 FOR UPDATE`. A missing row is a 404, and a concurrent
    change to the same appointment has to wait.
 7. **May this user see it?** `_require_view()` gives a 403 if not.

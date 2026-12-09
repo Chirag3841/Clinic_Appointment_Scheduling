@@ -198,7 +198,7 @@ def appointments():
         date_from=appts.parse_date(filters["date_from"], "From date") if filters["date_from"] else None,
         date_to=appts.parse_date(filters["date_to"], "To date") if filters["date_to"] else None,
         sort=filters["sort"], direction=filters["dir"],
-        page=_int(args.get("page", "1"), "Page"), include_archived=bool(filters["archived"]))
+        page=_int(args.get("page") or "1", "Page"), include_archived=bool(filters["archived"]))
     return render_template("appointments.html", result=result, filters=filters,
                            providers=appts.list_visible_providers(g.user),
                            today=datetime.now(db.CLINIC_TZ).date())

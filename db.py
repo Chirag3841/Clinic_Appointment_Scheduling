@@ -22,8 +22,9 @@ _IDLE_RECHECK_SECONDS = 30
 
 
 class _Conn(psycopg2.extensions.connection):
-    """Connection that remembers whether search_path is already set and when it was last used."""
+    """Connection that remembers which schema its search_path was set for, and when it was last used."""
     ready = False
+    schema = ""        # the DB_SCHEMA value ("" = default) that search_path was last set for
     last_used = 0.0
 
 
@@ -47,10 +48,11 @@ def _get_pool():
 def _connect():
     """Check a connection out of the pool and point it at the right schema.
 
-    SET search_path runs only on a NEW connection, or one idle for more than 30 seconds. On a busy
-    connection that saves several network round trips per query. The statement doubles as a health
-    check: a dead connection is discarded (freeing its pool slot) and we retry once with a fresh
-    one, so a stale connection never surfaces as an error page."""
+    SET search_path runs only on a NEW connection, one idle for more than 30 seconds, or one whose
+    schema no longer matches DB_SCHEMA (the tests switch DB_SCHEMA to a throwaway schema, and must
+    never fall back to the real tables). On a busy connection that saves several network round trips
+    per query. The statement doubles as a health check: a dead connection is discarded (freeing its
+    pool slot) and we retry once with a fresh one, so a stale connection never surfaces as an error page."""
     schema = os.getenv("DB_SCHEMA")
     if schema and not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
         raise RuntimeError("DB_SCHEMA must be a simple lowercase identifier.")
@@ -59,7 +61,8 @@ def _connect():
     for _ in range(2):
         conn = pool_.getconn()
         try:
-            if not conn.ready or time.monotonic() - conn.last_used > _IDLE_RECHECK_SECONDS:
+            if (not conn.ready or conn.schema != (schema or "")
+                    or time.monotonic() - conn.last_used > _IDLE_RECHECK_SECONDS):
                 with conn.cursor() as cur:
                     if schema:
                         cur.execute(pgsql.SQL("SET search_path TO {}, public, extensions").format(pgsql.Identifier(schema)))
@@ -67,6 +70,7 @@ def _connect():
                         cur.execute("SET search_path TO public, extensions")
                 conn.commit()
                 conn.ready = True
+                conn.schema = schema or ""
             conn.last_used = time.monotonic()
             return conn
         except psycopg2.Error as err:

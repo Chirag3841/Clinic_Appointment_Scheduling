@@ -661,10 +661,29 @@ class ReviewFixTests(BaseCase):
 
     def test_check_in_button_disabled_unless_today(self):
         future = self.make_appt(self.a_id, datetime.now(UTC) + timedelta(days=3), status="confirmed")
-        today = self.make_appt(self.a_id, datetime.now(UTC) + timedelta(minutes=2), status="confirmed")
+        today = self.make_appt(self.a_id, datetime.now(UTC), status="confirmed")
         fd = self.client_as("fd@t.test")
         self.assertIn(b"only available on the day of the appointment", fd.get(f"/appointments/{future}").data)
         self.assertNotIn(b"only available on the day of the appointment", fd.get(f"/appointments/{today}").data)
+
+
+class RegressionTests(BaseCase):
+    def test_pool_follows_db_schema_changes(self):
+        """A warm pooled connection must follow DB_SCHEMA. If it kept an old search_path, these tests
+        would silently run (and TRUNCATE) the real tables instead of the throwaway schema."""
+        self.assertEqual(db.fetch_one("SELECT current_schema() AS s")["s"], TEST_SCHEMA)
+        os.environ.pop("DB_SCHEMA")
+        try:
+            self.assertEqual(db.fetch_one("SELECT current_schema() AS s")["s"], "public")
+        finally:
+            os.environ["DB_SCHEMA"] = TEST_SCHEMA
+        self.assertEqual(db.fetch_one("SELECT current_schema() AS s")["s"], TEST_SCHEMA)
+
+    def test_empty_page_parameter_means_first_page(self):
+        """A cleared filter form submits page= (empty); that must show page 1, not a 400 error."""
+        fd = self.client_as("fd@t.test")
+        self.assertEqual(fd.get("/appointments?page=").status_code, 200)
+        self.assertEqual(fd.get("/appointments?page=abc").status_code, 400)
 
 
 if __name__ == "__main__":
