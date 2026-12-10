@@ -11,7 +11,7 @@
   request after that can take up to a minute while it wakes. Please wait and reload; it is not broken.
 - **Demo data is relative to "now".** `seed.py` creates appointments around the moment it is run, so the
   unconfirmed alerts and "checked in right now" examples are freshest right after seeding.
-  Last seeded: [[date and time]].
+  Last seeded: December 10, 2026 (Asia/Kolkata).
 - **A quick tour (about 3 minutes).**
   1. Sign in as front desk. The sidebar **Alerts** badge shows unconfirmed appointments within 24 hours; one
      is inside the final hour, which is the "reappears after dismissal" rule.

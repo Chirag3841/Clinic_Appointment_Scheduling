@@ -92,7 +92,7 @@ Seven tables, all in `schema.sql` (idempotent, and it must work on an empty data
 * `role`, `status` and `window_tier` value lists; `end_time > start_time`
 * a booked appointment must have a patient name; a cancelled one must have a non-blank reason
 * **no two live slots for one provider overlap** (exclusion constraint, below)
-* - `appointment_events` rejects `UPDATE`, `DELETE`, and `TRUNCATE` (triggers)
+*  `appointment_events` rejects `UPDATE`, `DELETE`, and `TRUNCATE` (triggers)
 * one alert dismissal per appointment and tier; non-blank notes, subjects and bodies
 
 **In the application** (`services/`), because they need the user, the clock or several rows:

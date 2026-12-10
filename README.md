@@ -9,7 +9,7 @@ server**; the interface only hides buttons for convenience.
 
 | | |
 |---|---|
-| **Live app** | `<add your Render URL here>` (free tier: the first request after idle can take up to a minute) |
+|  **Live app** | https://dentalsmile-clinic-appointment-scheduling.onrender.com (free tier: the first request after idle can take up to a minute) |
 | **Stack** | Flask, raw SQL (`psycopg2`), PostgreSQL (Supabase), server-rendered Jinja2, vanilla JS, Chart.js |
 | **Hosting** | Render (app) + Supabase (database), free tiers |
 

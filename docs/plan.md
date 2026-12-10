@@ -1,7 +1,6 @@
 # Plan
 
-Six sessions of about two hours each, as in the roadmap. "Actual" is for you to fill in honestly from your
-own tracking. Nobody else knows how long you spent.
+Six sessions of about two hours each, as in the roadmap.
 
 ## How the work was split, and why in this order
 | # | Session | Why it comes here |

@@ -105,7 +105,7 @@ Rejected (400) from checked_in / completed / no_show / cancelled.
 
 ## Immutable timeline
 `appointment_events` is append-only: no UPDATE/DELETE routes exist, and database triggers reject `UPDATE`,
-`DELETE`, and `TRUNCATE`.Every change (slot created/edited/archived/restored, status changes, reassignment, care-team
+`DELETE`, and `TRUNCATE`. Every change (slot created/edited/archived/restored, status changes, reassignment, care-team
 changes, notes added/edited, alert dismissed) inserts a row in the *same transaction* as the change, so the
 timeline cannot disagree with the data. Edited notes keep their previous text inside the event.
 Clinic Mail is deliberately not copied into this timeline.

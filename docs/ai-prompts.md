@@ -167,4 +167,4 @@ values. *Lesson:* a test that reads the clock can fail for no reason.
 ## What was verified, and how
 The test suite, the seed, and a crawl of every page as all four demo users (no server errors) were run against
 a local PostgreSQL 16. The reply flow and login page were checked in a headless browser.
-The live Render site was tested as front desk and two providers on TODO_DEPLOY_DATE.
+The live Render site was tested as front desk and two providers on December 10, 2026.
