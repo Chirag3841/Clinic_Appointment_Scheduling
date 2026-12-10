@@ -42,7 +42,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* --- App Shell & Sidebar --- */
+/* --- App Shell & Collapsible Sidebar --- */
 .app-shell { display: flex; min-height: 100vh; width: 100%; }
 
 .sidebar {
@@ -51,22 +51,56 @@ body {
   color: #f8fafc;
   display: flex;
   flex-direction: column;
-  padding: 20px 14px;
+  padding: 18px 14px;
   position: fixed;
   top: 0;
   bottom: 0;
   left: 0;
   z-index: 40;
+  overflow-x: hidden;
   box-shadow: 4px 0 24px rgba(15, 41, 58, 0.08);
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 2px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  margin-bottom: 12px;
+}
+
+.sidebar-toggle {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.sidebar-toggle:hover {
+  background: var(--sidebar-hover);
+  color: #ffffff;
+  border-color: rgba(94, 234, 212, 0.4);
+  transform: none;
+  box-shadow: none;
+  filter: none;
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 10px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-  margin-bottom: 14px;
+  gap: 10px;
+  min-width: 0;
   text-decoration: none;
   color: inherit;
   transition: opacity 0.18s ease;
@@ -74,9 +108,9 @@ body {
 .sidebar-brand:hover { text-decoration: none; opacity: 0.92; }
 
 .brand-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
   background: linear-gradient(135deg, #14b8a6, #0f766e);
   box-shadow: 0 4px 12px rgba(20, 184, 166, 0.35);
   display: flex;
@@ -86,7 +120,8 @@ body {
   flex-shrink: 0;
 }
 
-.brand-name { display: block; font-weight: 700; font-size: 15.5px; letter-spacing: -0.01em; }
+.brand-text { min-width: 0; white-space: nowrap; }
+.brand-name { display: block; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
 .brand-sub { display: block; font-size: 11px; color: #94a3b8; }
 
 .sidebar-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
@@ -98,9 +133,11 @@ body {
   letter-spacing: 0.07em;
   color: #64748b;
   padding: 14px 12px 4px;
+  white-space: nowrap;
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -109,8 +146,10 @@ body {
   color: #cbd5e1;
   text-decoration: none;
   font-weight: 500;
+  white-space: nowrap;
   transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
+.nav-item svg { flex-shrink: 0; }
 .nav-item:hover {
   background: var(--sidebar-hover);
   color: #ffffff;
@@ -149,6 +188,7 @@ body {
   background: rgba(20, 184, 166, 0.16); border: 1px solid rgba(94, 234, 212, 0.35); color: #5eead4;
   font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
+.user-meta { min-width: 0; white-space: nowrap; }
 .user-name { font-size: 13px; font-weight: 600; color: #f1f5f9; margin-bottom: 2px; }
 .role-badge { background: rgba(20, 184, 166, 0.18); color: #5eead4; font-size: 11px; padding: 1px 8px; }
 
@@ -156,9 +196,10 @@ body {
   width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
   padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid rgba(148, 163, 184, 0.25);
   background: transparent; color: #cbd5e1; font-size: 13px; font-weight: 500; cursor: pointer;
-  box-shadow: none;
+  white-space: nowrap; box-shadow: none;
   transition: all 0.18s ease;
 }
+.btn-logout svg { flex-shrink: 0; }
 .btn-logout:hover {
   background: rgba(255, 255, 255, 0.08); color: #ffffff; border-color: rgba(148, 163, 184, 0.45);
   transform: none; box-shadow: none;
@@ -170,6 +211,72 @@ body {
   width: calc(100% - 250px);
   min-width: 0;
   padding: 28px 34px;
+  transition: margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1), width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --- Collapsed Desktop Sidebar State --- */
+@media (min-width: 861px) {
+  html[data-sidebar="collapsed"] .sidebar {
+    width: 72px;
+    padding: 18px 12px;
+  }
+
+  html[data-sidebar="collapsed"] .main-wrapper {
+    margin-left: 72px;
+    width: calc(100% - 72px);
+  }
+
+  html[data-sidebar="collapsed"] .sidebar-top {
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    padding: 2px 0 14px;
+  }
+
+  html[data-sidebar="collapsed"] .sidebar-toggle {
+    width: 42px;
+    height: 36px;
+  }
+
+  html[data-sidebar="collapsed"] .brand-text,
+  html[data-sidebar="collapsed"] .nav-label,
+  html[data-sidebar="collapsed"] .nav-text,
+  html[data-sidebar="collapsed"] .user-meta,
+  html[data-sidebar="collapsed"] .logout-text {
+    display: none;
+  }
+
+  html[data-sidebar="collapsed"] .nav-item {
+    justify-content: center;
+    padding: 11px;
+  }
+  html[data-sidebar="collapsed"] .nav-item:hover {
+    transform: none;
+  }
+
+  html[data-sidebar="collapsed"] .nav-item .count {
+    position: absolute;
+    top: 4px;
+    right: 5px;
+    margin-left: 0;
+    font-size: 9px;
+    padding: 1px 4px;
+    line-height: 1.2;
+  }
+
+  html[data-sidebar="collapsed"] .user-card {
+    justify-content: center;
+    padding: 4px 0;
+  }
+
+  html[data-sidebar="collapsed"] .btn-logout {
+    padding: 9px;
+  }
+}
+
+html.no-transition .sidebar,
+html.no-transition .main-wrapper {
+  transition: none !important;
 }
 
 .container { max-width: 1220px; margin: 0 auto; width: 100%; }
@@ -815,6 +922,8 @@ body.auth-body {
 
 @media (max-width: 860px) {
   .sidebar { position: static; width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px 16px; }
+  .sidebar-top { border-bottom: none; margin-bottom: 0; padding: 0; }
+  .sidebar-toggle { display: none; }
   .sidebar-nav { flex-direction: row; flex-wrap: wrap; }
   .nav-label, .brand-sub { display: none; }
   .main-wrapper { margin-left: 0; width: 100%; padding: 18px; }
