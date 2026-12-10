@@ -1,7 +1,8 @@
 # Architecture
 
 ## Diagram 
-<img width="1177" height="619" alt="image" src="https://github.com/user-attachments/assets/b9ef4461-7c5b-41c6-a1e9-fbbf84bf55d0" />
+<img width="1283" height="657" alt="image" src="https://github.com/user-attachments/assets/72f5ee42-8dcd-4bbb-865a-a5410637c329" />
+
 
 ## The moving pieces and where each runs
 | Piece | What it is | Where it runs |
