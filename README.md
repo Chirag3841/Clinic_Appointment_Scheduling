@@ -101,7 +101,7 @@ clinic-appointment-scheduling/
 │   └── style.css
 │
 ├── tests/
-│   └── test_invariants.py  44 tests (RBAC, state machine, alerts, bulk, search, CSV, messages)
+│   └── test_invariants.py  55 tests (RBAC, state machine, alerts, bulk, search, CSV, messages)
 │
 └── docs/
     ├── architecture.md     moving pieces, request path, what was not built
@@ -157,7 +157,7 @@ Never commit `.env`; it is listed in `.gitignore`.
 python -m unittest tests.test_invariants -v
 ```
 
-44 tests. They run in a throwaway schema (`clinic_test`) of the database in `DATABASE_URL`, created at the
+55 tests. They run in a throwaway schema (`clinic_test`) of the database in `DATABASE_URL`, created at the
 start and dropped at the end, so your real tables are never touched.
 
 ## Deploy (Render + Supabase)
